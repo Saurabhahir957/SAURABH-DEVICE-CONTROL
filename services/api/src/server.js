@@ -36,7 +36,23 @@ async function requireUser(req, res, next) {
   } catch { res.status(401).json({ error: "Authentication could not be verified." }); }
 }
 
-async function requireAdmin(req, res, next) {
+
+async function requireDevice(req, res, next) {
+  await requireUser(req, res, async () => {
+    const deviceId = req.headers["x-sdc-device-id"];
+    const deviceToken = req.headers["x-sdc-device-token"];
+    if (typeof deviceId !== "string" || typeof deviceToken !== "string" || deviceToken.length < 32)
+      return res.status(401).json({ error: "Paired companion credentials required." });
+    const hash = createHash("sha256").update(deviceToken).digest("hex");
+    const { data, error } = await req.supabase.rpc("validate_sdc_device_token", {
+      p_device_id: deviceId, p_token_hash: hash
+    });
+    if (error || data !== true) return res.status(403).json({ error: "This companion is not authorized for the device." });
+    req.deviceId = deviceId;
+    next();
+  });
+}
+\nasync function requireAdmin(req, res, next) {
   const { data, error } = await req.supabase.from("profiles").select("role").eq("id", req.user.id).maybeSingle();
   if (error || data?.role !== "admin") return res.status(403).json({ error: "Administrator access required." });
   next();
@@ -110,8 +126,17 @@ app.post("/api/v1/pairing/claim", requireUser, async (req, res) => {
     ...parsed.data.device, owner_id: req.user.id, status: "offline"
   }).select("id,device_name,platform,status").single();
   if (error) return res.status(400).json({ error: "Device registration failed. Generate a fresh pairing code." });
+  const deviceToken = randomBytes(32).toString("base64url");
+  const deviceHash = createHash("sha256").update(deviceToken).digest("hex");
+  const { error: credentialError } = await req.supabase.from("device_credentials").insert({
+    device_id: device.id, owner_id: req.user.id, token_hash: deviceHash
+  });
+  if (credentialError) {
+    await req.supabase.from("devices").delete().eq("id", device.id);
+    return res.status(400).json({ error: "Could not create companion credentials. Check migration 004." });
+  }
   await audit(req, "device.paired", {}, device.id);
-  res.status(201).json({ device });
+  res.status(201).json({ device, device_token: deviceToken, warning: "Save this device token securely. It is shown only once." });
 });
 
 app.get("/api/v1/devices/:id/permissions", requireUser, async (req, res) => {
@@ -121,8 +146,8 @@ app.get("/api/v1/devices/:id/permissions", requireUser, async (req, res) => {
   res.json({ permissions: data ?? [] });
 });
 
-app.put("/api/v1/devices/:id/permissions", requireUser, async (req, res) => {
-  const parsed = permissionSchema.safeParse(req.body);
+app.put("/api/v1/devices/:id/permissions", requireDevice, async (req, res) => {
+  if (req.params.id !== req.deviceId) return res.status(403).json({ error: "Device credential mismatch." });\n  const parsed = permissionSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid permission update.", issues: parsed.error.issues });
   const { data, error } = await req.supabase.from("device_permissions").upsert({
     device_id: req.params.id, owner_id: req.user.id, ...parsed.data, updated_at: new Date().toISOString()
@@ -152,7 +177,14 @@ app.get("/api/v1/sessions", requireUser, async (req, res) => {
   res.json({ sessions: data ?? [] });
 });
 
-app.post("/api/v1/sessions/:id/decision", requireUser, async (req, res) => {
+app.get("/api/v1/device/sessions", requireDevice, async (req, res) => {
+  const { data, error } = await req.supabase.from("assistance_sessions")
+    .select("id,device_id,session_type,status,requested_at").eq("device_id", req.deviceId)
+    .eq("status", "pending").order("requested_at", { ascending: false }).limit(30);
+  if (error) return res.status(400).json({ error: "Unable to retrieve pending requests." });
+  res.json({ sessions: data ?? [] });
+});
+app.post("/api/v1/sessions/:id/decision", requireDevice, async (req, res) => {
   const parsed = z.object({ decision: z.enum(["approved", "rejected"]) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Decision must be approved or rejected." });
   const { data: session, error: findError } = await req.supabase.from("assistance_sessions")
