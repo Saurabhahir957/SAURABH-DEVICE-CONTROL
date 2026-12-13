@@ -2,101 +2,118 @@ package com.saurabh.sdc
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.provider.Settings
 import android.view.ViewGroup
+import android.widget.*
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+    private lateinit var root: LinearLayout
     private lateinit var status: TextView
-    private val requestCode = 410
+    private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var supabaseUrl: EditText
+    private lateinit var anonKey: EditText
+    private lateinit var apiUrl: EditText
+    private lateinit var email: EditText
+    private lateinit var password: EditText
+    private lateinit var pairingCode: EditText
+    private var deviceId: String? = null
+    private val mediaPicker = 7301
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 64, 48, 48)
-            setBackgroundColor(0xFF080D18.toInt())
-        }
-        val title = TextView(this).apply {
-            text = "SAURABH DEVICE CONTROL"
-            textSize = 22f
-            setTextColor(0xFFEAF3FF.toInt())
-        }
-        val subtitle = TextView(this).apply {
-            text = "SDC COMPANION · PERMISSION CENTER"
-            textSize = 12f
-            setTextColor(0xFF65B5FF.toInt())
-            setPadding(0, 16, 0, 24)
-        }
-        status = TextView(this).apply {
-            textSize = 15f
-            setTextColor(0xFFB8C7DA.toInt())
-            setPadding(0, 0, 0, 24)
-        }
-        val camera = Button(this).apply {
-            text = "Grant camera permission"
-            setOnClickListener { requestPermissions(arrayOf(Manifest.permission.CAMERA), requestCode) }
-        }
-        val media = Button(this).apply {
-            text = "Choose media access permission"
-            setOnClickListener { requestMediaPermissions() }
-        }
-        val refresh = Button(this).apply {
-            text = "Refresh permission status"
-            setOnClickListener { refreshStatus() }
-        }
-        val note = TextView(this).apply {
-            text = "This starter app does not upload, record, or remotely expose anything. Permissions are requested only after you tap a button. You can revoke them anytime in Android Settings."
-            textSize = 13f
-            setTextColor(0xFF91A4BD.toInt())
-            setPadding(0, 28, 0, 0)
-        }
-        root.addView(title)
-        root.addView(subtitle)
-        root.addView(status)
-        root.addView(camera, matchWidth())
-        root.addView(media, matchWidth())
-        root.addView(refresh, matchWidth())
-        root.addView(note)
-        setContentView(root)
-        refreshStatus()
+        val master = MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        prefs = EncryptedSharedPreferences.create(this,"sdc_secure",master,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+        render()
     }
 
-    private fun matchWidth() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 12 }
-
-    private fun requestMediaPermissions() {
-        val permissions = when {
-            Build.VERSION.SDK_INT >= 34 -> arrayOf(
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_VIDEO,
-                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-            )
-            Build.VERSION.SDK_INT >= 33 -> arrayOf(
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_VIDEO
-            )
-            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
-        requestPermissions(permissions, requestCode + 1)
+    private fun render() {
+        root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(40,48,40,40); setBackgroundColor(0xFF080D18.toInt()) }
+        val scroll=ScrollView(this); scroll.addView(root)
+        fun label(text:String)=TextView(this).apply { this.text=text; textSize=13f; setTextColor(0xFFB9C9DD.toInt()); setPadding(0,14,0,6) }
+        fun field(hint:String,secret:Boolean=false)=EditText(this).apply { this.hint=hint; textSize=14f; setSingleLine(true); setTextColor(0xFFEAF3FF.toInt()); setHintTextColor(0xFF70829C.toInt()); if(secret) inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        fun button(text:String,action:()->Unit)=Button(this).apply { this.text=text; setOnClickListener { action() }; isAllCaps=false }
+        root.addView(TextView(this).apply { text="SAURABH DEVICE CONTROL"; textSize=22f; setTextColor(0xFFEAF3FF.toInt()) })
+        root.addView(label("SDC COMPANION · SIGN-IN AND DEVICE CONSENT"))
+        status=TextView(this).apply { text="Sign in to pair this device. Camera and media access remain off until you explicitly request them."; textSize=13f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,12,0,18) };root.addView(status)
+        root.addView(label("Supabase project URL"));supabaseUrl=field("https://your-project.supabase.co");supabaseUrl.setText(prefs.getString("supabase_url",""));root.addView(supabaseUrl)
+        root.addView(label("Supabase public anon/publishable key"));anonKey=field("Public client key");anonKey.setText(prefs.getString("anon_key",""));root.addView(anonKey)
+        root.addView(label("SDC API URL"));apiUrl=field("https://your-api.example.com");apiUrl.setText(prefs.getString("api_url",""));root.addView(apiUrl)
+        root.addView(button("Save connection settings"){saveConfig()})
+        root.addView(label("Account email"));email=field("you@example.com");email.setText(prefs.getString("email",""));root.addView(email)
+        root.addView(label("Password"));password=field("Password",true);root.addView(password)
+        root.addView(button("Sign in"){authenticate(false)})
+        root.addView(button("Create account"){authenticate(true)})
+        root.addView(label("Pair this device"))
+        pairingCode=field("Enter one-time code");root.addView(pairingCode)
+        root.addView(button("Pair this Android device"){claimPairing()})
+        root.addView(label("Owner-controlled permissions"))
+        root.addView(button("Request camera permission"){requestPermissions(arrayOf(Manifest.permission.CAMERA),410)})
+        root.addView(button("Choose media to sync"){if(deviceId==null) show("Pair this device first.") else { val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="image/*"; addCategory(Intent.CATEGORY_OPENABLE) }; startActivityForResult(i,mediaPicker) }})
+        root.addView(button("Refresh permission status"){refreshPermissionStatus()})
+        root.addView(button("Open Android app permissions"){startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))})
+        root.addView(button("Sign out"){prefs.edit().remove("access_token").remove("refresh_token").remove("device_id").apply();deviceId=null;show("Signed out. Android permissions can also be revoked in system Settings.")})
+        root.addView(TextView(this).apply { text="SDC never records or uploads in the background. Media sync requires choosing each file here. Every future camera or screen-sharing session must be visibly approved on this device and use Android's system prompts."; textSize=12f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,24,0,10) })
+        setContentView(scroll)
+        deviceId=prefs.getString("device_id",null)
+        if(prefs.getString("access_token",null)!=null) show("Signed in. "+(deviceId?.let{"Device paired: $it"}?:"Pair this device to continue."))
     }
 
-    private fun refreshStatus() {
-        val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        val imagePermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
-        val imagesGranted = checkSelfPermission(imagePermission) == PackageManager.PERMISSION_GRANTED
-        val videoGranted = Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
-        val selectedGranted = Build.VERSION.SDK_INT >= 34 && checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
-        status.text = "Camera: ${state(cameraGranted)}\nImages: ${state(imagesGranted)}\nVideos: ${state(videoGranted)}\nSelected-media access: ${state(selectedGranted)}"
+    private fun saveConfig(){val u=supabaseUrl.text.toString().trim().trimEnd('/');val k=anonKey.text.toString().trim();val a=apiUrl.text.toString().trim().trimEnd('/');if(!u.startsWith("https://")||k.isBlank()||!a.startsWith("https://")){show("Enter valid HTTPS URLs and a public anon/publishable key.");return};prefs.edit().putString("supabase_url",u).putString("anon_key",k).putString("api_url",a).apply();show("Connection settings saved securely on this device.")}
+    private fun show(text:String){runOnUiThread{status.text=text}}
+    private fun configOk()=prefs.getString("supabase_url",null)!=null&&prefs.getString("anon_key",null)!=null&&prefs.getString("api_url",null)!=null
+    private fun request(method:String,url:String,body:JSONObject?=null,bearer:String?=null,authHeader:Boolean=true):JSONObject{
+        val c=URL(url).openConnection() as HttpURLConnection;c.requestMethod=method;c.connectTimeout=15000;c.readTimeout=20000
+        if(authHeader)c.setRequestProperty("apikey",prefs.getString("anon_key","")?:"")
+        c.setRequestProperty("Accept","application/json")
+        if(bearer!=null)c.setRequestProperty("Authorization","Bearer $bearer")
+        if(body!=null){c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}}
+        val code=c.responseCode;val stream=if(code in 200..299)c.inputStream else c.errorStream
+        val text=stream?.bufferedReader()?.use{it.readText()}?:"{}";c.disconnect()
+        val json=try{JSONObject(text)}catch(_:Exception){JSONObject().put("message",text)}
+        if(code !in 200..299)throw Exception(json.optString("msg",json.optString("message",json.optString("error","Request failed ($code)"))))
+        return json
     }
-
-    private fun state(granted: Boolean) = if (granted) "Granted" else "Not granted"
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        refreshStatus()
-    }
+    private fun background(block:()->String){Thread{try{show(block())}catch(e:Exception){show(e.message?: "Request failed.")}}.start()}
+    private fun authenticate(signUp:Boolean){if(!configOk()){show("Save Supabase and API connection settings first.");return};val e=email.text.toString().trim();val p=password.text.toString();if(e.isBlank()||p.length<8){show("Enter a valid email and password of at least 8 characters.");return};saveEmail(e);background{
+        val base=prefs.getString("supabase_url","")!!
+        val endpoint=if(signUp)"/auth/v1/signup" else "/auth/v1/token?grant_type=password"
+        val result=request("POST",base+endpoint,JSONObject().put("email",e).put("password",p))
+        val token=result.optString("access_token")
+        if(token.isBlank())"Account created. If email confirmation is enabled, confirm your email and then sign in."
+        else{prefs.edit().putString("access_token",token).putString("refresh_token",result.optString("refresh_token")).apply();"Signed in successfully. You can now pair this device."}
+    }}
+    private fun saveEmail(e:String){prefs.edit().putString("email",e).apply()}
+    private fun claimPairing(){val code=pairingCode.text.toString().trim();val token=prefs.getString("access_token",null);if(token==null){show("Sign in first.");return};if(code.length<16){show("Enter the full one-time pairing code.");return};background{
+        val device=JSONObject().put("device_name",Build.MANUFACTURER+" "+Build.MODEL).put("platform","android").put("manufacturer",Build.MANUFACTURER).put("model",Build.MODEL).put("os_version",Build.VERSION.RELEASE).put("app_version","0.2.0")
+        val body=JSONObject().put("code",code).put("device",device)
+        val result=request("POST",prefs.getString("api_url","")+"/api/v1/pairing/claim",body,token,false)
+        val id=result.getJSONObject("device").getString("id");prefs.edit().putString("device_id",id).apply();deviceId=id;"Device paired successfully: $id"
+    }}
+    private fun refreshPermissionStatus(){val camera=checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;show("Camera permission: "+if(camera)"Granted" else "Not granted")}
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==410){val granted=grantResults.isNotEmpty()&&grantResults[0]==PackageManager.PERMISSION_GRANTED;val token=prefs.getString("access_token",null);val id=deviceId;if(token!=null&&id!=null)background{request("PUT",prefs.getString("api_url","")+"/api/v1/devices/$id/permissions",JSONObject().put("permission","camera").put("status",if(granted)"granted" else "denied").put("purpose","User granted or denied camera access in Android system prompt."),token,false);"Camera permission status updated: "+if(granted)"granted" else "denied"}else show("Camera permission "+if(granted)"granted" else "denied")}}
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==mediaPicker&&resultCode==RESULT_OK&&data?.data!=null){val uri=data.data!!;contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);uploadChosenMedia(uri)}}
+    private fun uploadChosenMedia(uri:Uri){val token=prefs.getString("access_token",null);val id=deviceId;if(token==null||id==null){show("Sign in and pair this device first.");return};background{
+        val mime=contentResolver.getType(uri)?:throw Exception("Unknown file type");val allowed=setOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime");if(mime !in allowed)throw Exception("This file type is not supported.")
+        val name=uri.lastPathSegment?.substringAfterLast('/')?.take(100)?: "selected-media";val bytes=contentResolver.openInputStream(uri)?.use{it.readBytes()}?:throw Exception("Cannot read selected file");if(bytes.size>50*1024*1024)throw Exception("Maximum upload size is 50 MB.")
+        val body=JSONObject().put("device_id",id).put("original_name",name).put("mime_type",mime).put("size_bytes",bytes.size).put("consent_confirmed",true)
+        val grant=request("POST",prefs.getString("api_url","")+"/api/v1/media/upload-url",body,token,false)
+        val up=grant.getJSONObject("upload");val path=up.getString("path");val uploadToken=up.getString("token")
+        val project=prefs.getString("supabase_url","")!!.trimEnd('/');val storagePath=path.split("/").joinToString("/") { java.net.URLEncoder.encode(it,"UTF-8").replace("+","%20") }
+        val conn=URL("$project/storage/v1/object/upload/sign/sdc-user-media/$storagePath?token="+java.net.URLEncoder.encode(uploadToken,"UTF-8")).openConnection() as HttpURLConnection
+        conn.requestMethod="POST";conn.doOutput=true;conn.connectTimeout=20000;conn.readTimeout=30000;conn.setRequestProperty("apikey",prefs.getString("anon_key","")!!);conn.setRequestProperty("Authorization","Bearer $token");conn.setRequestProperty("Content-Type",mime);conn.outputStream.use{it.write(bytes)}
+        val code=conn.responseCode;val response=(if(code in 200..299)conn.inputStream else conn.errorStream)?.bufferedReader()?.use{it.readText()}?:"";conn.disconnect();if(code !in 200..299)throw Exception("Private upload failed ($code): $response");"Selected file uploaded to private storage."
+    }}
 }
