@@ -14,13 +14,15 @@ A consent-based device management and remote-assistance project.
 - Visible Android approval/rejection prompts for camera and screen-share requests.
 - Android companion account sign-in, pairing, encrypted local credential storage and GitHub Actions APK workflow.
 - Database migrations 001 through 005 for tenant isolation, private storage, pairing, sessions, notifications, device credentials and write-policy hardening.
+- GitHub Actions static validation and security-contract tests pass.
+- Android debug APK compilation and packaging pass in GitHub Actions.
 
 ## Not yet complete or verified
 
 - Live camera/screen transport: approval prompts exist, but WebRTC media transport and TURN configuration are not implemented.
 - Push notifications: in-app notifications exist; Firebase Cloud Messaging is not connected.
 - Production Supabase/API/static hosting deployment has not been performed.
-- Android APK build and physical-device end-to-end tests still need a real build run and test environment.
+- APK installation, real account pairing and media upload on a physical Android device still need end-to-end testing.
 
 ## Security principles
 
@@ -39,4 +41,4 @@ A consent-based device management and remote-assistance project.
 - Android: see apps/android/README.md.
 - Deployment checklist: docs/DEPLOYMENT_AND_TESTING.md.
 
-Do not call this production-ready until migrations, RLS, auth, storage, API, Android builds and cross-account tests have passed against real services.
+Do not call this production-ready until migrations, RLS, auth, storage, API, Android installation and cross-account tests have passed against real services.
