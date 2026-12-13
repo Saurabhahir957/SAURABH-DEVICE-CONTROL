@@ -199,7 +199,7 @@ app.post("/api/v1/media/upload-url", requireUser, async (req, res) => {
   const { data: asset, error: insertError } = await req.supabase.from("media_assets").insert({ device_id: parsed.data.device_id, owner_id: req.user.id, storage_path: objectPath, original_name: safeName, mime_type: parsed.data.mime_type, size_bytes: parsed.data.size_bytes, sync_consent_at: new Date().toISOString() }).select("id,storage_path,original_name").single();
   if (insertError) return res.status(400).json({ error: "Could not register authorized media." });
   await audit(req, "media.upload_authorized", { mime_type: parsed.data.mime_type, size_bytes: parsed.data.size_bytes }, parsed.data.device_id);
-  res.status(201).json({ asset, upload: { path: signed.path, token: signed.token }, expires_in_seconds: 120, instruction: "Upload only after the device owner confirms OS permission and this opt-in action." });
+  res.status(201).json({ asset, upload: { path: signed.path, token: signed.token }, expires_in_seconds: 7200, instruction: "Upload only after the device owner confirms OS permission and this opt-in action. The signed token is valid for up to two hours and cannot be individually revoked; delete the object if upload must be stopped." });
 });
 app.delete("/api/v1/media/:id", requireUser, async (req, res) => {
   const { data: asset, error: lookupError } = await req.supabase.from("media_assets").select("id,storage_path,device_id").eq("id", req.params.id).maybeSingle();
