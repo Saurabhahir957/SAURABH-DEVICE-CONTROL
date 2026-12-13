@@ -101,7 +101,7 @@ class MainActivity : Activity() {
         val device=JSONObject().put("device_name",Build.MANUFACTURER+" "+Build.MODEL).put("platform","android").put("manufacturer",Build.MANUFACTURER).put("model",Build.MODEL).put("os_version",Build.VERSION.RELEASE).put("app_version","0.2.0")
         val body=JSONObject().put("code",code).put("device",device)
         val result=request("POST",prefs.getString("api_url","")+"/api/v1/pairing/claim",body,token,false)
-        val id=result.getJSONObject("device").getString("id");prefs.edit().putString("device_id",id).apply();deviceId=id;"Device paired successfully: $id"
+        val id=result.getJSONObject("device").getString("id");val deviceToken=result.getString("device_token");prefs.edit().putString("device_id",id).putString("device_token",deviceToken).apply();deviceId=id;"Device paired successfully: $id. Device credential stored securely."
     }}
 
 
