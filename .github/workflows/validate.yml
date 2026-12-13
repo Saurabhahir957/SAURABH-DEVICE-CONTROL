@@ -27,3 +27,6 @@ jobs:
 
       - name: Check API JavaScript syntax
         run: node --check services/api/src/server.js
+
+      - name: Check web JavaScript syntax
+        run: node --check app.js
