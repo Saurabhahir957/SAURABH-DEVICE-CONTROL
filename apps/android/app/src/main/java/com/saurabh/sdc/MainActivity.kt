@@ -63,7 +63,8 @@ class MainActivity : Activity() {
         root.addView(button("Request camera permission"){requestPermissions(arrayOf(Manifest.permission.CAMERA),410)})
         root.addView(button("Choose media to sync"){if(deviceId==null) show("Pair this device first.") else { val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="image/*"; addCategory(Intent.CATEGORY_OPENABLE) }; startActivityForResult(i,mediaPicker) }})
         root.addView(button("Refresh permission status"){refreshPermissionStatus()})
-        root.addView(button("Check assistance requests"){loadSessions()})\n        root.addView(button("Check notifications"){loadNotifications()})
+        root.addView(button("Check assistance requests"){loadSessions()})
+        root.addView(button("Check notifications"){loadNotifications()})
         root.addView(button("Open Android app permissions"){startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))})
         root.addView(button("Sign out"){prefs.edit().remove("access_token").remove("refresh_token").remove("device_id").remove("device_token").apply();deviceId=null;show("Signed out. Android permissions can also be revoked in system Settings.")})
         root.addView(TextView(this).apply { text="SDC never records or uploads in the background. Media sync requires choosing each file here. Every future camera or screen-sharing session must be visibly approved on this device and use Android's system prompts."; textSize=12f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,24,0,10) })
@@ -79,7 +80,8 @@ class MainActivity : Activity() {
         val c=URL(url).openConnection() as HttpURLConnection;c.requestMethod=method;c.connectTimeout=15000;c.readTimeout=20000
         if(authHeader)c.setRequestProperty("apikey",prefs.getString("anon_key","")?:"")
         c.setRequestProperty("Accept","application/json")
-        if(bearer!=null)c.setRequestProperty("Authorization","Bearer $bearer")\n        if(deviceAuth){c.setRequestProperty("x-sdc-device-id",prefs.getString("device_id","")?:"");c.setRequestProperty("x-sdc-device-token",prefs.getString("device_token","")?:"")}
+        if(bearer!=null)c.setRequestProperty("Authorization","Bearer $bearer")
+        if(deviceAuth){c.setRequestProperty("x-sdc-device-id",prefs.getString("device_id","")?:"");c.setRequestProperty("x-sdc-device-token",prefs.getString("device_token","")?:"")}
         if(body!=null){c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}}
         val code=c.responseCode;val stream=if(code in 200..299)c.inputStream else c.errorStream
         val text=stream?.bufferedReader()?.use{it.readText()}?:"{}";c.disconnect()
@@ -122,7 +124,8 @@ class MainActivity : Activity() {
             }
         }
     }
-\n    private fun loadSessions(){
+
+    private fun loadSessions(){
         val token=prefs.getString("access_token",null)
         if(token==null){show("Sign in first.");return}
         background {
@@ -173,7 +176,8 @@ class MainActivity : Activity() {
     private fun uploadChosenMedia(uri:Uri){val token=prefs.getString("access_token",null);val id=deviceId;if(token==null||id==null){show("Sign in and pair this device first.");return};background{
         val mime=contentResolver.getType(uri)?:throw Exception("Unknown file type");val allowed=setOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime");if(mime !in allowed)throw Exception("This file type is not supported.")
         val name=uri.lastPathSegment?.substringAfterLast('/')?.take(100)?: "selected-media";val bytes=contentResolver.openInputStream(uri)?.use{it.readBytes()}?:throw Exception("Cannot read selected file");if(bytes.size>50*1024*1024)throw Exception("Maximum upload size is 50 MB.")
-        request("PUT",prefs.getString("api_url","")+"/api/v1/devices/$id/permissions",JSONObject().put("permission","media").put("status","granted").put("purpose","User selected this individual file with Android document picker."),token,false,true)\n        val body=JSONObject().put("device_id",id).put("original_name",name).put("mime_type",mime).put("size_bytes",bytes.size).put("consent_confirmed",true)
+        request("PUT",prefs.getString("api_url","")+"/api/v1/devices/$id/permissions",JSONObject().put("permission","media").put("status","granted").put("purpose","User selected this individual file with Android document picker."),token,false,true)
+        val body=JSONObject().put("device_id",id).put("original_name",name).put("mime_type",mime).put("size_bytes",bytes.size).put("consent_confirmed",true)
         val grant=request("POST",prefs.getString("api_url","")+"/api/v1/media/upload-url",body,token,false)
         val up=grant.getJSONObject("upload");val path=up.getString("path");val uploadToken=up.getString("token")
         val project=prefs.getString("supabase_url","")!!.trimEnd('/');val storagePath=path.split("/").joinToString("/") { java.net.URLEncoder.encode(it,"UTF-8").replace("+","%20") }
