@@ -1,0 +1,26 @@
+name: SDC static checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check required web files
+        run: |
+          test -s index.html
+          test -s styles.css
+          test -s app.js
+          test -s docs/SECURITY.md
+      - name: Check for accidentally committed environment files
+        run: |
+          if find . -type f -name '.env' -not -path './.git/*' | grep -q .; then
+            echo "Unexpected .env file found"
+            exit 1
+          fi
