@@ -1,38 +1,42 @@
 # SAURABH DEVICE CONTROL (SDC)
 
-A consent-based device management and remote assistance platform.
+A consent-based device management and remote-assistance project.
 
-## Current implementation
+## Implemented in the repository
 
-- Responsive web dashboard foundation.
-- Authenticated Express API using Supabase JWTs and caller-scoped Row Level Security.
-- Device registration and one-time, five-minute pairing codes.
-- Device permission-state records for camera, microphone, location, media and notifications.
-- Assistance request lifecycle: request, approve/reject, end.
-- Private media upload authorization with explicit consent and short-lived upload tokens; owner media deletion.
-- Owner-scoped activity/audit history and server-checked admin overview endpoint.
-- Supabase migrations for tenant integrity, private storage, pairing, device credentials, notifications and consent policies.
-- Android account sign-in, one-time pairing, encrypted device credentials, selected-file upload, approval inbox and CI build workflow.
+- Responsive authenticated web portal with sign-up, sign-in, password reset, account updates and sign-out.
+- Owner dashboard for devices, sessions, individually authorized media, activity and in-app notifications.
+- Admin read dashboard with server-side role checks for accounts, devices, sessions and aggregate activity.
+- Express API that validates Supabase access tokens and uses caller-scoped Row Level Security.
+- One-time, five-minute pairing codes and device-bound credentials stored as hashes on the server and encrypted preferences on Android.
+- Explicit per-device permission attestations; sensitive writes are checked against the paired-device credential in database functions.
+- Individually selected image/video upload to a private Supabase Storage bucket, with explicit consent and owner deletion.
+- Visible Android approval/rejection prompts for camera and screen-share requests.
+- Android companion account sign-in, pairing, encrypted local credential storage and GitHub Actions APK workflow.
+- Database migrations 001 through 005 for tenant isolation, private storage, pairing, sessions, notifications, device credentials and write-policy hardening.
+
+## Not yet complete or verified
+
+- Live camera/screen transport: approval prompts exist, but WebRTC media transport and TURN configuration are not implemented.
+- Push notifications: in-app notifications exist; Firebase Cloud Messaging is not connected.
+- Production Supabase/API/static hosting deployment has not been performed.
+- Android APK build and physical-device end-to-end tests still need a real build run and test environment.
 
 ## Security principles
 
-1. No stealth collection, recording, or monitoring.
-2. No bypassing OS/browser permissions.
-3. Users can see, pause, and revoke access.
-4. Admin authorization is enforced server-side.
-5. Private media remains in private storage and is served with short-lived authorization.
-6. No secrets are committed to this repository.
+1. No stealth collection, hidden recording, or background surveillance.
+2. No bypassing Android or browser permissions.
+3. Sensitive actions require visible on-device approval and system permission.
+4. Device owners can revoke paired credentials and delete their uploaded media.
+5. Private media remains in a private bucket.
+6. No service-role keys, passwords, or production secrets in source control.
 
 ## Setup
 
-- Web foundation: `index.html`, `styles.css`, `app.js`.
-- API setup and route contract: `services/api/README.md` and `services/api/API.md`.
-- Database: apply migrations `001` through `004` in a test Supabase project first.
-- Android: see `apps/android/README.md`.
-- Never commit `.env` files or expose service-role credentials.
+- Web portal: index.html, styles.css, app.js.
+- API: services/api/README.md and services/api/API.md.
+- Database: apply migrations 001 through 005 to a new test Supabase project in order.
+- Android: see apps/android/README.md.
+- Deployment checklist: docs/DEPLOYMENT_AND_TESTING.md.
 
-## Not yet production-complete
-
-The authenticated portal, account recovery entry point, admin read views, pairing, selected-file upload, device revocation and on-device approval prompts are implemented in code. Live camera/screen frame transport (WebRTC), push notifications, real Supabase deployment, APK verification on a physical device, and full end-to-end tests remain outstanding. See `docs/DEPLOYMENT_AND_TESTING.md`.
-
-Features are not considered complete until implemented and verified against real services and devices.
+Do not call this production-ready until migrations, RLS, auth, storage, API, Android builds and cross-account tests have passed against real services.
