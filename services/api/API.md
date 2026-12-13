@@ -24,7 +24,7 @@ Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APP_BASE_URL`, and `PORT` in the API h
 | POST | `/api/v1/media/upload-url` | Create short-lived private upload authorization |
 | DELETE | `/api/v1/media/:id` | Delete the user's private media object and record |
 | GET | `/api/v1/activity` | Read the user's audit history |
-| GET | `/api/v1/admin/overview` | Admin-only aggregate and recent activity |
+| GET | `/api/v1/notifications` | Read the account notification inbox |\n| POST | `/api/v1/notifications/:id/read` | Mark an owned notification as read |\n| POST | `/api/v1/devices/:id/revoke` | Revoke a paired companion credential |\n| GET | `/api/v1/device/sessions` | Paired-device-only pending request inbox |\n| GET | `/api/v1/admin/users` | Admin-only account list |\n| GET | `/api/v1/admin/devices` | Admin-only device list |\n| GET | `/api/v1/admin/sessions` | Admin-only session list |\n| GET | `/api/v1/admin/overview` | Admin-only aggregate and recent activity |
 
 ## Pairing
 
@@ -36,14 +36,14 @@ Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APP_BASE_URL`, and `PORT` in the API h
 ## Sensitive features
 
 - Camera, microphone and screen-share endpoints only manage approval records. They do **not** create a live stream or remote recording.
-- Media upload requires a recorded `granted` or `limited` media permission and an explicit `consent_confirmed: true` request. Upload authorization expires after 120 seconds.
+- Media upload requires a recorded `granted` or `limited` media permission and an explicit `consent_confirmed: true` request. Supabase signed upload tokens are valid for up to two hours and cannot be individually revoked; issue one per explicitly selected file and delete the object if needed.
 - The Android OS permission prompt remains authoritative. The API cannot grant Android permissions.
 - There is no background collection, hidden recording, permission bypass, or covert monitoring.
 
 ## Apply migrations
 
-Apply `supabase/migrations/001_initial_schema.sql` and then `002_pairing_consent_sessions.sql` to a new Supabase project. Review and test the SQL in a non-production project first. Promote an administrator only through a trusted database/operator procedure, never through public signup metadata.
+Apply `001_initial_schema.sql`, `002_pairing_consent_sessions.sql`, `003_notifications.sql`, and `004_device_credentials.sql` to a new Supabase project. Review and test the SQL in a non-production project first. Promote an administrator only through a trusted database/operator procedure, never through public signup metadata.
 
 ## Current limitations
 
-The companion app has not yet implemented authenticated pairing or upload execution. Live camera/screen streaming, push notifications, account recovery, billing, and production admin workflows are not implemented. Do not expose this API as production-ready until migrations, auth, RLS, storage and Android flows have been integration-tested.
+The companion app implements account sign-in, one-time pairing, individually selected file upload, and device-bound approval prompts. Live camera/screen media transport (WebRTC/signaling), push notifications, account deletion, and production deployment are not implemented. Do not expose this API as production-ready until migrations, auth, RLS, storage and Android flows have been integration-tested.
