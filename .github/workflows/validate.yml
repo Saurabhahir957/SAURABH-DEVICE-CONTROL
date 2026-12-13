@@ -24,3 +24,6 @@ jobs:
             echo "Unexpected .env file found"
             exit 1
           fi
+
+      - name: Check API JavaScript syntax
+        run: node --check services/api/src/server.js
