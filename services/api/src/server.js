@@ -22,7 +22,7 @@ app.get("/health", (_req, res) => res.json({ service: "sdc-api", status: "ok", v
 async function requireUser(req, res, next) {
   try {
     if (!url || !anonKey) return res.status(503).json({ error: "Backend is not configured." });
-    const token = req.headers.authorization?.match(/^Bearer\\s+(.+)$/i)?.[1];
+    const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) return res.status(401).json({ error: "Authentication required." });
     const client = createClient(url, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -64,8 +64,9 @@ const sessionSchema = z.object({
   session_type: z.enum(["camera", "microphone", "screen_share"])
 });
 
-app.get("/api/v1/me", requireUser, (req, res) => {
-  res.json({ id: req.user.id, email: req.user.email ?? null });
+app.get("/api/v1/me", requireUser, async (req, res) => {
+  const { data: profile } = await req.supabase.from("profiles").select("display_name,role").eq("id", req.user.id).maybeSingle();
+  res.json({ id: req.user.id, email: req.user.email ?? null, display_name: profile?.display_name ?? null, role: profile?.role ?? "user" });
 });
 
 app.get("/api/v1/devices", requireUser, async (req, res) => {
