@@ -218,7 +218,38 @@ app.get("/api/v1/activity", requireUser, async (req, res) => {
   res.json({ activity: data ?? [] });
 });
 
-app.get("/api/v1/admin/overview", requireUser, requireAdmin, async (req, res) => {
+
+app.get("/api/v1/notifications", requireUser, async (req, res) => {
+  const { data, error } = await req.supabase.from("notifications")
+    .select("id,kind,title,body,read_at,created_at").order("created_at", { ascending: false }).limit(50);
+  if (error) return res.status(400).json({ error: "Unable to retrieve notifications." });
+  res.json({ notifications: data ?? [] });
+});
+app.post("/api/v1/notifications/:id/read", requireUser, async (req, res) => {
+  const { data, error } = await req.supabase.from("notifications")
+    .update({ read_at: new Date().toISOString() }).eq("id", req.params.id).select("id,read_at").maybeSingle();
+  if (error || !data) return res.status(404).json({ error: "Notification not found." });
+  res.json({ notification: data });
+});
+app.get("/api/v1/admin/users", requireUser, requireAdmin, async (req, res) => {
+  const { data, error } = await req.supabase.from("profiles")
+    .select("id,display_name,role,created_at").order("created_at", { ascending: false }).limit(200);
+  if (error) return res.status(400).json({ error: "Unable to retrieve accounts." });
+  res.json({ users: data ?? [] });
+});
+app.get("/api/v1/admin/devices", requireUser, requireAdmin, async (req, res) => {
+  const { data, error } = await req.supabase.from("devices")
+    .select("id,owner_id,device_name,platform,status,last_seen_at,created_at").order("created_at", { ascending: false }).limit(200);
+  if (error) return res.status(400).json({ error: "Unable to retrieve devices." });
+  res.json({ devices: data ?? [] });
+});
+app.get("/api/v1/admin/sessions", requireUser, requireAdmin, async (req, res) => {
+  const { data, error } = await req.supabase.from("assistance_sessions")
+    .select("id,owner_id,device_id,session_type,status,requested_at,approved_at,ended_at").order("requested_at", { ascending: false }).limit(200);
+  if (error) return res.status(400).json({ error: "Unable to retrieve sessions." });
+  res.json({ sessions: data ?? [] });
+});
+\napp.get("/api/v1/admin/overview", requireUser, requireAdmin, async (req, res) => {
   const [profiles, devices, sessions, logs] = await Promise.all([
     req.supabase.from("profiles").select("id", { count: "exact", head: true }),
     req.supabase.from("devices").select("id", { count: "exact", head: true }),
