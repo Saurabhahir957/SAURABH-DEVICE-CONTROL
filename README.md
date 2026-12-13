@@ -11,8 +11,8 @@ A consent-based device management and remote assistance platform.
 - Assistance request lifecycle: request, approve/reject, end.
 - Private media upload authorization with explicit consent and short-lived upload tokens; owner media deletion.
 - Owner-scoped activity/audit history and server-checked admin overview endpoint.
-- Supabase migrations for tenant integrity, private storage, pairing, consent and admin read policies.
-- Android permission-centre starter and CI build workflow.
+- Supabase migrations for tenant integrity, private storage, pairing, device credentials, notifications and consent policies.
+- Android account sign-in, one-time pairing, encrypted device credentials, selected-file upload, approval inbox and CI build workflow.
 
 ## Security principles
 
@@ -27,12 +27,12 @@ A consent-based device management and remote assistance platform.
 
 - Web foundation: `index.html`, `styles.css`, `app.js`.
 - API setup and route contract: `services/api/README.md` and `services/api/API.md`.
-- Database: apply `supabase/migrations/001_initial_schema.sql` followed by `002_pairing_consent_sessions.sql` in a test Supabase project first.
+- Database: apply migrations `001` through `004` in a test Supabase project first.
 - Android: see `apps/android/README.md`.
 - Never commit `.env` files or expose service-role credentials.
 
 ## Not yet production-complete
 
-The current Android companion app does not yet authenticate, claim pairing codes, or execute media uploads. The API records camera/microphone/screen-share approvals but does not provide live streaming or remote recording. The dashboard is still a static foundation rather than a fully integrated authenticated portal. Push notifications, recovery flows, account management, tested admin workflows, deployment, and end-to-end tests remain outstanding.
+The authenticated portal, account recovery entry point, admin read views, pairing, selected-file upload, device revocation and on-device approval prompts are implemented in code. Live camera/screen frame transport (WebRTC), push notifications, real Supabase deployment, APK verification on a physical device, and full end-to-end tests remain outstanding. See `docs/DEPLOYMENT_AND_TESTING.md`.
 
 Features are not considered complete until implemented and verified against real services and devices.
