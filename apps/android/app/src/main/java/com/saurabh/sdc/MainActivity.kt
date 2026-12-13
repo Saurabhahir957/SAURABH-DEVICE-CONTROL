@@ -63,6 +63,7 @@ class MainActivity : Activity() {
         root.addView(button("Request camera permission"){requestPermissions(arrayOf(Manifest.permission.CAMERA),410)})
         root.addView(button("Choose media to sync"){if(deviceId==null) show("Pair this device first.") else { val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="image/*"; addCategory(Intent.CATEGORY_OPENABLE) }; startActivityForResult(i,mediaPicker) }})
         root.addView(button("Refresh permission status"){refreshPermissionStatus()})
+        root.addView(button("Check assistance requests"){loadSessions()})
         root.addView(button("Open Android app permissions"){startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))})
         root.addView(button("Sign out"){prefs.edit().remove("access_token").remove("refresh_token").remove("device_id").apply();deviceId=null;show("Signed out. Android permissions can also be revoked in system Settings.")})
         root.addView(TextView(this).apply { text="SDC never records or uploads in the background. Media sync requires choosing each file here. Every future camera or screen-sharing session must be visibly approved on this device and use Android's system prompts."; textSize=12f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,24,0,10) })
@@ -102,8 +103,54 @@ class MainActivity : Activity() {
         val result=request("POST",prefs.getString("api_url","")+"/api/v1/pairing/claim",body,token,false)
         val id=result.getJSONObject("device").getString("id");prefs.edit().putString("device_id",id).apply();deviceId=id;"Device paired successfully: $id"
     }}
+
+    private fun loadSessions(){
+        val token=prefs.getString("access_token",null)
+        if(token==null){show("Sign in first.");return}
+        background {
+            val result=request("GET",prefs.getString("api_url","")+"/api/v1/sessions",null,token,false)
+            val list=result.optJSONArray("sessions")?:org.json.JSONArray()
+            val pending=(0 until list.length()).map{idx->list.getJSONObject(idx)}.filter{item->item.optString("status")=="pending"}
+            if(pending.isEmpty()) "No pending assistance requests."
+            else {
+                runOnUiThread {
+                    val choices=pending.map{item->"${item.optString("session_type")} · ${item.optString("id")}"} .toTypedArray()
+                    android.app.AlertDialog.Builder(this).setTitle("Assistance request — choose one")
+                        .setItems(choices){_,which->showSessionDecision(pending[which].optString("id"),pending[which].optString("session_type"))}
+                        .setNegativeButton("Close",null).show()
+                }
+                "Found ${pending.size} pending request(s). Review the on-device approval prompt."
+            }
+        }
+    }
+    private fun showSessionDecision(id:String,type:String){
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Approve $type session?")
+            .setMessage("This request comes from your SDC account. Approval is visible on this device. You can reject it or end it later. No sensor or screen is accessed by simply receiving this request.")
+            .setPositiveButton("Approve"){_,_->decideSession(id,"approved",type)}
+            .setNegativeButton("Reject"){_,_->decideSession(id,"rejected",type)}
+            .setNeutralButton("Cancel",null).show()
+    }
+    private fun decideSession(id:String,decision:String,type:String){
+        val token=prefs.getString("access_token",null)?:return
+        background{
+            request("POST",prefs.getString("api_url","")+"/api/v1/sessions/$id/decision",
+                JSONObject().put("decision",decision),token,false)
+            if(decision=="approved"){
+                runOnUiThread {
+                    if(type=="camera" && checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(arrayOf(Manifest.permission.CAMERA),410)
+                    else if(type=="screen_share"){
+                        val mgr=getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+                        startActivityForResult(mgr.createScreenCaptureIntent(),7302)
+                    } else show("Request approved on this device. Live media transport is not enabled in this build.")
+                }
+            } else show("Request rejected on this device.")
+        }
+    }
+
     private fun refreshPermissionStatus(){val camera=checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;show("Camera permission: "+if(camera)"Granted" else "Not granted")}
-    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==410){val granted=grantResults.isNotEmpty()&&grantResults[0]==PackageManager.PERMISSION_GRANTED;val token=prefs.getString("access_token",null);val id=deviceId;if(token!=null&&id!=null)background{request("PUT",prefs.getString("api_url","")+"/api/v1/devices/$id/permissions",JSONObject().put("permission","camera").put("status",if(granted)"granted" else "denied").put("purpose","User granted or denied camera access in Android system prompt."),token,false);"Camera permission status updated: "+if(granted)"granted" else "denied"}else show("Camera permission "+if(granted)"granted" else "denied")}}
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==7302){show(if(resultCode==RESULT_OK) "Screen capture permission approved in Android system dialog. Live transport is not configured in this build." else "Screen capture permission was declined.");return};if(requestCode==410){val granted=grantResults.isNotEmpty()&&grantResults[0]==PackageManager.PERMISSION_GRANTED;val token=prefs.getString("access_token",null);val id=deviceId;if(token!=null&&id!=null)background{request("PUT",prefs.getString("api_url","")+"/api/v1/devices/$id/permissions",JSONObject().put("permission","camera").put("status",if(granted)"granted" else "denied").put("purpose","User granted or denied camera access in Android system prompt."),token,false);"Camera permission status updated: "+if(granted)"granted" else "denied"}else show("Camera permission "+if(granted)"granted" else "denied")}}
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==mediaPicker&&resultCode==RESULT_OK&&data?.data!=null){val uri=data.data!!;contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);uploadChosenMedia(uri)}}
     private fun uploadChosenMedia(uri:Uri){val token=prefs.getString("access_token",null);val id=deviceId;if(token==null||id==null){show("Sign in and pair this device first.");return};background{
         val mime=contentResolver.getType(uri)?:throw Exception("Unknown file type");val allowed=setOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime");if(mime !in allowed)throw Exception("This file type is not supported.")
@@ -113,7 +160,7 @@ class MainActivity : Activity() {
         val up=grant.getJSONObject("upload");val path=up.getString("path");val uploadToken=up.getString("token")
         val project=prefs.getString("supabase_url","")!!.trimEnd('/');val storagePath=path.split("/").joinToString("/") { java.net.URLEncoder.encode(it,"UTF-8").replace("+","%20") }
         val conn=URL("$project/storage/v1/object/upload/sign/sdc-user-media/$storagePath?token="+java.net.URLEncoder.encode(uploadToken,"UTF-8")).openConnection() as HttpURLConnection
-        conn.requestMethod="POST";conn.doOutput=true;conn.connectTimeout=20000;conn.readTimeout=30000;conn.setRequestProperty("apikey",prefs.getString("anon_key","")!!);conn.setRequestProperty("Authorization","Bearer $token");conn.setRequestProperty("Content-Type",mime);conn.outputStream.use{it.write(bytes)}
+        conn.requestMethod="PUT";conn.doOutput=true;conn.connectTimeout=20000;conn.readTimeout=30000;conn.setRequestProperty("Content-Type",mime);conn.outputStream.use{it.write(bytes)}
         val code=conn.responseCode;val response=(if(code in 200..299)conn.inputStream else conn.errorStream)?.bufferedReader()?.use{it.readText()}?:"";conn.disconnect();if(code !in 200..299)throw Exception("Private upload failed ($code): $response");"Selected file uploaded to private storage."
     }}
 }
