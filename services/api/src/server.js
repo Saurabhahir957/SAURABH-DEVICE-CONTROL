@@ -4,7 +4,7 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 const app = express();
 app.disable("x-powered-by");
@@ -103,21 +103,12 @@ app.post("/api/v1/pairing/claim", requireUser, async (req, res) => {
   const parsed = z.object({ code: z.string().min(16).max(100), device: deviceSchema }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid pairing request." });
   const hash = createHash("sha256").update(parsed.data.code).digest("hex");
-  const { data: code, error: findError } = await req.supabase.from("device_pairing_codes")
-    .select("id,owner_id,expires_at,consumed_at").eq("token_hash", hash).maybeSingle();
-  if (findError || !code || code.consumed_at || new Date(code.expires_at).getTime() < Date.now())
-    return res.status(400).json({ error: "Pairing code is invalid, expired, or already used." });
-  if (code.owner_id !== req.user.id) return res.status(403).json({ error: "Sign in to the same account that created this pairing code." });
+  const { data: consumed, error: consumeError } = await req.supabase.rpc("consume_sdc_pairing_code", { p_token_hash: hash });
+  if (consumeError || consumed !== true) return res.status(400).json({ error: "Pairing code is invalid, expired, already used, or belongs to another account." });
   const { data: device, error } = await req.supabase.from("devices").insert({
     ...parsed.data.device, owner_id: req.user.id, status: "offline"
   }).select("id,device_name,platform,status").single();
-  if (error) return res.status(400).json({ error: "Device registration failed." });
-  const { error: consumeError } = await req.supabase.from("device_pairing_codes")
-    .update({ consumed_at: new Date().toISOString() }).eq("id", code.id).is("consumed_at", null);
-  if (consumeError) {
-    await req.supabase.from("devices").delete().eq("id", device.id);
-    return res.status(409).json({ error: "Pairing code was already claimed. Create a new one." });
-  }
+  if (error) return res.status(400).json({ error: "Device registration failed. Generate a fresh pairing code." });
   await audit(req, "device.paired", {}, device.id);
   res.status(201).json({ device });
 });
@@ -191,6 +182,32 @@ app.get("/api/v1/media", requireUser, async (req, res) => {
     .select("id,device_id,original_name,mime_type,size_bytes,created_at").order("created_at", { ascending: false }).limit(100);
   if (error) return res.status(400).json({ error: "Unable to retrieve authorized media." });
   res.json({ media: data ?? [] });
+});
+
+
+const mediaUploadSchema = z.object({ device_id: z.string().uuid(), original_name: z.string().trim().min(1).max(180), mime_type: z.enum(["image/jpeg","image/png","image/webp","video/mp4","video/quicktime"]), size_bytes: z.number().int().positive().max(50 * 1024 * 1024), consent_confirmed: z.literal(true) });
+app.post("/api/v1/media/upload-url", requireUser, async (req, res) => {
+  const parsed = mediaUploadSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid upload details or explicit consent missing." });
+  const { data: permission, error: permissionError } = await req.supabase.from("device_permissions").select("status").eq("device_id", parsed.data.device_id).eq("permission", "media").maybeSingle();
+  if (permissionError || !["granted","limited"].includes(permission?.status)) return res.status(403).json({ error: "Media permission must be granted by the device owner first." });
+  const safeName = parsed.data.original_name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100);
+  const objectPath = `${req.user.id}/${parsed.data.device_id}/${randomUUID()}-${safeName}`;
+  const { data: signed, error: signError } = await req.supabase.storage.from("sdc-user-media").createSignedUploadUrl(objectPath);
+  if (signError || !signed) return res.status(400).json({ error: "Could not prepare a private upload." });
+  const { data: asset, error: insertError } = await req.supabase.from("media_assets").insert({ device_id: parsed.data.device_id, owner_id: req.user.id, storage_path: objectPath, original_name: safeName, mime_type: parsed.data.mime_type, size_bytes: parsed.data.size_bytes, sync_consent_at: new Date().toISOString() }).select("id,storage_path,original_name").single();
+  if (insertError) return res.status(400).json({ error: "Could not register authorized media." });
+  await audit(req, "media.upload_authorized", { mime_type: parsed.data.mime_type, size_bytes: parsed.data.size_bytes }, parsed.data.device_id);
+  res.status(201).json({ asset, upload: { path: signed.path, token: signed.token }, expires_in_seconds: 120, instruction: "Upload only after the device owner confirms OS permission and this opt-in action." });
+});
+app.delete("/api/v1/media/:id", requireUser, async (req, res) => {
+  const { data: asset, error: lookupError } = await req.supabase.from("media_assets").select("id,storage_path,device_id").eq("id", req.params.id).maybeSingle();
+  if (lookupError || !asset) return res.status(404).json({ error: "Media item not found." });
+  const { error: storageError } = await req.supabase.storage.from("sdc-user-media").remove([asset.storage_path]);
+  if (storageError) return res.status(400).json({ error: "Could not delete private media object." });
+  const { error } = await req.supabase.from("media_assets").delete().eq("id", asset.id);
+  if (error) return res.status(400).json({ error: "Media record could not be deleted." });
+  await audit(req, "media.deleted", {}, asset.device_id); res.status(204).end();
 });
 
 app.get("/api/v1/activity", requireUser, async (req, res) => {
