@@ -140,3 +140,16 @@ $$;
 drop trigger if exists protect_profile_role on public.profiles;
 create trigger protect_profile_role before update on public.profiles
 for each row execute procedure public.prevent_client_role_change();
+
+
+-- Tenant-integrity constraints: a child row's owner must own its referenced device.
+alter table public.devices add constraint devices_id_owner_unique unique (id, owner_id);
+alter table public.device_permissions
+  add constraint permissions_device_owner_fk
+  foreign key (device_id, owner_id) references public.devices(id, owner_id) on delete cascade;
+alter table public.media_assets
+  add constraint media_device_owner_fk
+  foreign key (device_id, owner_id) references public.devices(id, owner_id) on delete cascade;
+alter table public.assistance_sessions
+  add constraint sessions_device_owner_fk
+  foreign key (device_id, owner_id) references public.devices(id, owner_id) on delete cascade;
