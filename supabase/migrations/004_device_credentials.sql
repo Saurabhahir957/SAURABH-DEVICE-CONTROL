@@ -24,3 +24,18 @@ as $$
 $$;
 revoke all on function public.validate_sdc_device_token(uuid,text) from public;
 grant execute on function public.validate_sdc_device_token(uuid,text) to authenticated;
+
+create or replace function public.revoke_sdc_device(p_device_id uuid)
+returns boolean language plpgsql security definer set search_path = public
+as $$
+declare changed integer;
+begin
+  update public.device_credentials set revoked_at=now()
+    where device_id=p_device_id and owner_id=auth.uid() and revoked_at is null;
+  get diagnostics changed = row_count;
+  update public.devices set status='revoked' where id=p_device_id and owner_id=auth.uid();
+  return changed > 0;
+end;
+$$;
+revoke all on function public.revoke_sdc_device(uuid) from public;
+grant execute on function public.revoke_sdc_device(uuid) to authenticated;
