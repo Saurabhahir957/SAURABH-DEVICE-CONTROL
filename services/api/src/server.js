@@ -140,7 +140,7 @@ app.post("/api/v1/sessions", requireUser, async (req, res) => {
     session_type: parsed.data.session_type, status: "pending"
   }).select("id,device_id,session_type,status,requested_at").single();
   if (error) return res.status(400).json({ error: "Session request failed. The device must belong to your account." });
-  await audit(req, "session.requested", { session_type: data.session_type }, data.device_id);
+  await audit(req, "session.requested", { session_type: data.session_type }, data.device_id);\n  await req.supabase.from("notifications").insert({ user_id: req.user.id, kind: "session", title: "Assistance request created", body: `A ${data.session_type} assistance request is awaiting on-device review.` });
   res.status(201).json({ session: data, message: "The companion device must visibly approve this request before any sensor or screen access." });
 });
 
@@ -164,7 +164,7 @@ app.post("/api/v1/sessions/:id/decision", requireUser, async (req, res) => {
     approved_at: parsed.data.decision === "approved" ? new Date().toISOString() : null
   }).eq("id", session.id).select("id,status,approved_at").single();
   if (error) return res.status(400).json({ error: "Session decision failed." });
-  await audit(req, `session.${data.status}`, {}, session.device_id);
+  await audit(req, `session.${data.status}`, {}, session.device_id);\n  await req.supabase.from("notifications").insert({ user_id: req.user.id, kind: "session", title: `Session ${data.status}`, body: `Your ${session.id} request was ${data.status} on the companion device.` });
   res.json({ session: data });
 });
 
