@@ -114,12 +114,14 @@ class MainActivity : Activity() {
             val items=r.optJSONArray("notifications")?:org.json.JSONArray()
             val unread=(0 until items.length()).map{idx->items.getJSONObject(idx)}.filter{it.isNull("read_at")}
             if(unread.isEmpty()) "No unread notifications."
-            else runOnUiThread {
-                val labels=unread.map{it.optString("title")+": "+it.optString("body")}.toTypedArray()
-                android.app.AlertDialog.Builder(this).setTitle("SDC notifications").setItems(labels){_,which->
-                    val item=unread[which]
-                    Thread{try{request("POST",prefs.getString("api_url","")+"/api/v1/notifications/"+item.optString("id")+"/read",JSONObject(),token,false)}catch(_:Exception){}}.start()
-                }.setPositiveButton("Close",null).show()
+            else {
+                runOnUiThread {
+                    val labels=unread.map{it.optString("title")+": "+it.optString("body")}.toTypedArray()
+                    android.app.AlertDialog.Builder(this).setTitle("SDC notifications").setItems(labels){_,which->
+                        val item=unread[which]
+                        Thread{try{request("POST",prefs.getString("api_url","")+"/api/v1/notifications/"+item.optString("id")+"/read",JSONObject(),token,false)}catch(_:Exception){}}.start()
+                    }.setPositiveButton("Close",null).show()
+                }
                 "You have ${unread.size} unread notification(s)."
             }
         }
@@ -166,7 +168,11 @@ class MainActivity : Activity() {
                         startActivityForResult(mgr.createScreenCaptureIntent(),7302)
                     } else show("Request approved on this device. Live media transport is not enabled in this build.")
                 }
-            } else show("Request rejected on this device.")
+                "Request approved on this device. Live media transport is not enabled in this build."
+            } else {
+                show("Request rejected on this device.")
+                "Request rejected on this device."
+            }
         }
     }
 
