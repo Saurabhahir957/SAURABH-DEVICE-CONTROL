@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080d18"><meta name="description" content="SDC — consent-based device management and remote assistance.">
+  <title>SDC — Device Control</title><link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#"><span class="brand-mark">S</span><span>SAURABH <b>DEVICE CONTROL</b><small>SECURE DEVICE MANAGEMENT</small></span></a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav>
+        <a class="nav-link active" href="#overview" data-page="overview">▦ <span>Overview</span></a>
+        <a class="nav-link" href="#devices" data-page="devices">▣ <span>My devices</span></a>
+        <a class="nav-link" href="#sessions" data-page="sessions">◉ <span>Assistance sessions</span></a>
+        <a class="nav-link" href="#media" data-page="media">▧ <span>Authorized media</span></a>
+        <a class="nav-link" href="#activity" data-page="activity">≋ <span>Activity log</span></a>
+      </nav>
+      <div class="sidebar-bottom"><div class="secure-dot"></div><span>Privacy-first access</span><small>SDC FOUNDATION · 0.1.0</small></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><button class="icon-button mobile-menu" id="menuBtn" aria-label="Toggle menu">☰</button><div><div class="eyebrow">DEVICE MANAGEMENT / <span id="crumb">OVERVIEW</span></div><h1 id="pageTitle">Overview</h1></div><div class="top-actions"><span class="status-pill"><i></i> Secure workspace</span><button class="avatar" title="Account">SY</button></div></header>
+      <section class="content" id="content">
+        <div class="welcome-row"><div><p class="muted">YOUR CONTROL CENTER</p><h2>Manage devices. <span>Respect privacy.</span></h2><p class="muted">Only devices and data explicitly connected by their users appear here.</p></div><a class="button primary" href="#devices" data-page="devices">＋ Connect a device</a></div>
+        <div class="notice"><span>ⓘ</span><div><b>Consent is required for every sensitive action.</b><p>Camera, microphone, location and media features remain unavailable until the device owner grants the relevant operating-system permission and approves access.</p></div></div>
+        <div class="stats-grid">
+          <article class="stat-card"><div class="stat-head">REGISTERED DEVICES <span>▣</span></div><strong>—</strong><small>Live data connects after setup</small></article>
+          <article class="stat-card"><div class="stat-head">ONLINE NOW <span>◉</span></div><strong>—</strong><small>No devices connected yet</small></article>
+          <article class="stat-card"><div class="stat-head">ACTIVE SESSIONS <span>⌁</span></div><strong>—</strong><small>Sessions require user approval</small></article>
+          <article class="stat-card"><div class="stat-head">AUTHORIZED MEDIA <span>▧</span></div><strong>—</strong><small>Opt-in sync only</small></article>
+        </div>
+        <div class="section-heading"><div><p class="muted">WORKSPACE</p><h3>Getting started</h3></div><span class="tag">SETUP</span></div>
+        <div class="setup-grid">
+          <article class="setup-card"><span class="step">01</span><h3>Configure the backend</h3><p>Connect Supabase Auth, PostgreSQL and private Storage using server-side credentials.</p><span class="card-foot">DATABASE · AUTH</span></article>
+          <article class="setup-card"><span class="step">02</span><h3>Pair a device</h3><p>Register a companion app using a short-lived, single-use pairing code.</p><span class="card-foot">DEVICE REGISTRATION</span></article>
+          <article class="setup-card"><span class="step">03</span><h3>Approve access</h3><p>Users choose exactly what to share and can pause or revoke access at any time.</p><span class="card-foot">USER CONSENT</span></article>
+        </div>
+        <footer>SAURABH DEVICE CONTROL <span>·</span> Privacy-first device management <span>·</span> Foundation build</footer>
+      </section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body></html>
