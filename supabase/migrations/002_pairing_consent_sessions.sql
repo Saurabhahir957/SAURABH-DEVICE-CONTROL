@@ -60,3 +60,10 @@ end;
 $$;
 revoke all on function public.consume_sdc_pairing_code(text) from public;
 grant execute on function public.consume_sdc_pairing_code(text) to authenticated;
+
+-- The authenticated owner may mint an opaque hash; the raw code is never stored.
+create policy "pairing_owner_insert" on public.device_pairing_codes
+  for insert to authenticated with check (owner_id = auth.uid() and consumed_at is null);
+-- Users may append audit events only for their own account.
+create policy "audit_owner_insert" on public.audit_logs
+  for insert to authenticated with check (actor_id = auth.uid() and owner_id = auth.uid());
