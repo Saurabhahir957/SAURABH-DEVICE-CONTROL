@@ -124,3 +124,19 @@ create policy "media_storage_user_read" on storage.objects for select to authent
 using (bucket_id = 'sdc-user-media' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "media_storage_user_delete" on storage.objects for delete to authenticated
 using (bucket_id = 'sdc-user-media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+
+-- Prevent authenticated users from promoting themselves by editing profiles.role.
+create or replace function public.prevent_client_role_change()
+returns trigger language plpgsql
+as $$
+begin
+  if auth.role() <> 'service_role' and new.role is distinct from old.role then
+    raise exception 'Profile role changes require trusted server-side administration';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists protect_profile_role on public.profiles;
+create trigger protect_profile_role before update on public.profiles
+for each row execute procedure public.prevent_client_role_change();
