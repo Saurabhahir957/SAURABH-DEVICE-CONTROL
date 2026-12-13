@@ -49,6 +49,7 @@ async function requireDevice(req, res, next) {
     });
     if (error || data !== true) return res.status(403).json({ error: "This companion is not authorized for the device." });
     req.deviceId = deviceId;
+    req.deviceTokenHash = hash;
     next();
   });
 }
@@ -158,10 +159,11 @@ app.put("/api/v1/devices/:id/permissions", requireDevice, async (req, res) => {
   if (req.params.id !== req.deviceId) return res.status(403).json({ error: "Device credential mismatch." });
   const parsed = permissionSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid permission update.", issues: parsed.error.issues });
-  const { data, error } = await req.supabase.from("device_permissions").upsert({
-    device_id: req.params.id, owner_id: req.user.id, ...parsed.data, updated_at: new Date().toISOString()
-  }, { onConflict: "device_id,permission" }).select("id,permission,status,purpose,updated_at").single();
-  if (error) return res.status(400).json({ error: "Permission update failed. Confirm the device belongs to your account." });
+  const { data, error } = await req.supabase.rpc("set_sdc_device_permission", {
+    p_device_id: req.params.id, p_token_hash: req.deviceTokenHash,
+    p_permission: parsed.data.permission, p_status: parsed.data.status, p_purpose: parsed.data.purpose
+  });
+  if (error || !data) return res.status(400).json({ error: "Permission update failed. Confirm OS permission and paired-device authorization." });
   await audit(req, "permission.updated", { permission: data.permission, status: data.status }, req.params.id);
   res.json({ permission: data });
 });
@@ -197,28 +199,18 @@ app.get("/api/v1/device/sessions", requireDevice, async (req, res) => {
 app.post("/api/v1/sessions/:id/decision", requireDevice, async (req, res) => {
   const parsed = z.object({ decision: z.enum(["approved", "rejected"]) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Decision must be approved or rejected." });
-  const { data: session, error: findError } = await req.supabase.from("assistance_sessions")
-    .select("id,device_id,status").eq("id", req.params.id).maybeSingle();
-  if (findError || !session) return res.status(404).json({ error: "Session not found." });
-  // A valid companion credential must match the exact device targeted by this request.
-  // Without this binding, another paired device on the same account could approve it.
-  if (session.device_id !== req.deviceId) return res.status(403).json({ error: "This request belongs to a different paired device." });
-  if (session.status !== "pending") return res.status(409).json({ error: "Only pending requests can be decided." });
-  const { data, error } = await req.supabase.from("assistance_sessions").update({
-    status: parsed.data.decision,
-    approved_at: parsed.data.decision === "approved" ? new Date().toISOString() : null
-  }).eq("id", session.id).eq("device_id", req.deviceId).eq("status", "pending").select("id,status,approved_at").maybeSingle();
-  if (error || !data) return res.status(409).json({ error: "Session decision failed or was already processed." });
-  await audit(req, `session.${data.status}`, {}, session.device_id);
-  await req.supabase.from("notifications").insert({ user_id: req.user.id, kind: "session", title: `Session ${data.status}`, body: `Your ${session.id} request was ${data.status} on the companion device.` });
+  const { data, error } = await req.supabase.rpc("decide_sdc_session", {
+    p_session_id: req.params.id, p_device_id: req.deviceId,
+    p_token_hash: req.deviceTokenHash, p_decision: parsed.data.decision
+  });
+  if (error || !data) return res.status(409).json({ error: "Session decision failed: request is no longer pending or belongs to another device." });
+  await audit(req, `session.${data.status}`, {}, req.deviceId);
+  await req.supabase.from("notifications").insert({ user_id: req.user.id, kind: "session", title: `Session ${data.status}`, body: `Your ${req.params.id} request was ${data.status} on the companion device.` });
   res.json({ session: data });
 });
 
 app.post("/api/v1/sessions/:id/end", requireUser, async (req, res) => {
-  const { data, error } = await req.supabase.from("assistance_sessions").update({
-    status: "ended", ended_at: new Date().toISOString()
-  }).eq("id", req.params.id).in("status", ["pending", "approved", "active"])
-    .select("id,status,ended_at").single();
+  const { data, error } = await req.supabase.rpc("end_sdc_session", { p_session_id: req.params.id });
   if (error || !data) return res.status(400).json({ error: "Session could not be ended." });
   await audit(req, "session.ended");
   res.json({ session: data });
