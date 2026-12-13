@@ -139,6 +139,13 @@ app.post("/api/v1/pairing/claim", requireUser, async (req, res) => {
   res.status(201).json({ device, device_token: deviceToken, warning: "Save this device token securely. It is shown only once." });
 });
 
+app.post("/api/v1/devices/:id/revoke", requireUser, async (req, res) => {
+  const { data, error } = await req.supabase.rpc("revoke_sdc_device", { p_device_id: req.params.id });
+  if (error || data !== true) return res.status(400).json({ error: "Device could not be revoked or was already revoked." });
+  await audit(req, "device.revoked", {}, req.params.id);
+  res.json({ revoked: true, device_id: req.params.id });
+});
+
 app.get("/api/v1/devices/:id/permissions", requireUser, async (req, res) => {
   const { data, error } = await req.supabase.from("device_permissions")
     .select("id,permission,status,purpose,updated_at").eq("device_id", req.params.id).order("permission");
