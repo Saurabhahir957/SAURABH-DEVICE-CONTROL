@@ -200,12 +200,15 @@ app.post("/api/v1/sessions/:id/decision", requireDevice, async (req, res) => {
   const { data: session, error: findError } = await req.supabase.from("assistance_sessions")
     .select("id,device_id,status").eq("id", req.params.id).maybeSingle();
   if (findError || !session) return res.status(404).json({ error: "Session not found." });
+  // A valid companion credential must match the exact device targeted by this request.
+  // Without this binding, another paired device on the same account could approve it.
+  if (session.device_id !== req.deviceId) return res.status(403).json({ error: "This request belongs to a different paired device." });
   if (session.status !== "pending") return res.status(409).json({ error: "Only pending requests can be decided." });
   const { data, error } = await req.supabase.from("assistance_sessions").update({
     status: parsed.data.decision,
     approved_at: parsed.data.decision === "approved" ? new Date().toISOString() : null
-  }).eq("id", session.id).select("id,status,approved_at").single();
-  if (error) return res.status(400).json({ error: "Session decision failed." });
+  }).eq("id", session.id).eq("device_id", req.deviceId).eq("status", "pending").select("id,status,approved_at").maybeSingle();
+  if (error || !data) return res.status(409).json({ error: "Session decision failed or was already processed." });
   await audit(req, `session.${data.status}`, {}, session.device_id);
   await req.supabase.from("notifications").insert({ user_id: req.user.id, kind: "session", title: `Session ${data.status}`, body: `Your ${session.id} request was ${data.status} on the companion device.` });
   res.json({ session: data });
