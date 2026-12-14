@@ -1,0 +1,1 @@
+create unique index if not exists browser_sessions_one_open_per_consent on public.browser_sessions(consent_id) where status in ('requested','approved','active');
