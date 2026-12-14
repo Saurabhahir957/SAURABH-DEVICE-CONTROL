@@ -2,14 +2,13 @@
 
 ## Required order
 
-1. Create a dedicated non-production Supabase project.
-2. Apply SQL migrations in order: 001_initial_schema.sql through 005_companion_write_controls.sql.
-3. Enable email/password authentication. Configure email confirmation and password-reset redirect URLs for the deployed website origin.
-4. Keep the sdc-user-media Storage bucket private.
-5. Deploy services/api on Node 20+ with SUPABASE_URL, SUPABASE_ANON_KEY, APP_BASE_URL, and PORT. Use only the public anon/publishable key; do not configure a service-role key.
-6. Publish the repository root as a static HTTPS site. Enter the Supabase URL, public anon/publishable key, and API URL in the portal connection settings.
-7. Promote the first administrator only through trusted Supabase SQL after confirming the exact account UUID: update public.profiles set role='admin' where id='<verified-user-uuid>';
-8. Build the Android debug APK through GitHub Actions. Sign in with the same test account and pair it using a one-time code from the web portal.
+1. Dedicated Supabase project is configured; migrations 001–006 are applied and RLS is enabled on all nine SDC public tables.
+2. Private `sdc-user-media` Storage bucket is configured.
+3. Render portal is live at `https://sdc-portal-nofs.onrender.com` and API at `https://sdc-api-nofs.onrender.com`; API startup is confirmed in Render logs.
+4. API `APP_BASE_URL` is set to the exact portal origin. The web and Android clients prefill the deployed API URL.
+5. In Supabase Authentication → URL Configuration, set Site URL to `https://sdc-portal-nofs.onrender.com` and add `https://sdc-portal-nofs.onrender.com/**` to Redirect URLs. Enable email/password authentication and choose the desired email-confirmation policy.
+6. Promote an administrator only through trusted Supabase SQL after verifying the exact account UUID.
+7. Build/install the Android debug APK and test sign-in and pairing using a test account.
 
 ## End-to-end smoke tests
 
