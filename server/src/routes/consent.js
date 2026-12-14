@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../db.js';
 import { wrap, HttpError } from '../middleware.js';
-import { hashToken, mimeAllowed, safeName } from '../lib/security.js';
+import { hashToken, mimeAllowed, safeName, mediaSignatureAllowed } from '../lib/security.js';
 import { config } from '../config.js';
 
 export const r = Router();
@@ -76,6 +76,7 @@ r.put('/:id/media/:mediaId', consentAuth, express.raw({ type: '*/*', limit: conf
     .eq('consent_id', req.consent.id).eq('status', 'pending').maybeSingle();
   if (!media) throw new HttpError(404, 'Upload not found');
   if (req.body.length !== Number(media.size_bytes)) throw new HttpError(400, 'Upload size mismatch');
+  if (!mediaSignatureAllowed(req.body, media.mime_type)) throw new HttpError(415, 'File content does not match its declared photo/video type');
   const { error: uploadError } = await db.storage.from('media').upload(media.storage_path, req.body, { contentType: media.mime_type, upsert: false });
   if (uploadError) throw uploadError;
   const now = new Date().toISOString();
