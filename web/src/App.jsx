@@ -1,7 +1,7 @@
 import React, { useEffect, useState, createContext, useContext } from 'react';
 import { Routes, Route, Navigate, Link, NavLink, useNavigate, Outlet } from 'react-router-dom';
 import { api, tokens } from './api.js'; import { Public, Home } from './pages/Public.jsx'; import { Login, Register } from './pages/Auth.jsx';
-import * as P from './pages/Portal.jsx'; import * as A from './pages/Admin.jsx'; import Consent from './pages/Consent.jsx';
+import * as P from './pages/Portal.jsx'; import Consent from './pages/Consent.jsx';
 const Ctx = createContext(null); export const useMe = () => useContext(Ctx);
 
 function Shell({ links, title, admin }) {
@@ -9,7 +9,7 @@ function Shell({ links, title, admin }) {
   return (<div className="shell">
     <aside className={open ? 'side open' : 'side'}><Link to="/" className="brand">SDC</Link><p className="muted small">{title}</p>
       <nav onClick={() => setOpen(false)}>{links.map(([to, l, end]) => <NavLink key={to} to={to} end={end}>{l}</NavLink>)}</nav>
-      <div className="spacer" />{me.role && <NavLink to={admin ? '/app' : '/admin'}>{admin ? 'User portal' : 'Admin dashboard'}</NavLink>}
+      <div className="spacer" />
       <button className="link" onClick={logout}>Log out</button></aside>
     <main><header className="top"><button className="menu" aria-label="Menu" onClick={() => setOpen(!open)}>☰</button><span className="muted small">{me.email}{me.role ? ` · ${me.role}` : ''}</span></header>
       <div className="content"><Outlet /></div></main></div>);
