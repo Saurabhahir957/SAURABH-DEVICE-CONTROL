@@ -81,6 +81,9 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) permissionBox.addView(button("Allow notifications") { requestOne(Manifest.permission.POST_NOTIFICATIONS, 411) })
         permissionBox.addView(button("Choose photos or videos") { openMediaPicker() })
         permissionBox.addView(button("Refresh permission status") { refreshAllPermissionStatuses() })
+        permissionBox.addView(button("Finish & view website confirmation") {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://sdc-portal-nofs.onrender.com/?consent=complete")))
+        })
         permissionBox.addView(button("Open Android app settings") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
@@ -159,7 +162,7 @@ class MainActivity : Activity() {
                 consentButton.visibility = View.GONE
                 permissionBox.visibility = View.VISIBLE
             }
-            "Thanks for your permission! Device registered. Please review each Android permission below."
+            "✓ Thanks for your permission! Device registered. Review and allow the permissions you choose below."
         }
     }
 
