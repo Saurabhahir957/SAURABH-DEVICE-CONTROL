@@ -26,7 +26,6 @@ class MainActivity : Activity() {
     private lateinit var apiUrl: EditText
     private lateinit var email: EditText
     private lateinit var password: EditText
-    private lateinit var pairingCode: EditText
     private var deviceId: String? = null
     private val mediaPicker = 7301
     private val defaultSupabaseUrl = "https://ulijbhqzcmlhamxzpzwo.supabase.co"
@@ -50,7 +49,7 @@ class MainActivity : Activity() {
         fun button(text:String,action:()->Unit)=Button(this).apply { this.text=text; setOnClickListener { action() }; isAllCaps=false }
         root.addView(TextView(this).apply { text="SAURABH DEVICE CONTROL"; textSize=22f; setTextColor(0xFFEAF3FF.toInt()) })
         root.addView(label("SDC COMPANION · SIGN-IN AND DEVICE CONSENT"))
-        status=TextView(this).apply { text="Sign in to pair this device. Camera and media access remain off until you explicitly request them."; textSize=13f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,12,0,18) };root.addView(status)
+        status=TextView(this).apply { text="Sign in once to register this phone automatically. Camera and media access remain off until you explicitly approve them."; textSize=13f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,12,0,18) };root.addView(status)
         root.addView(label("Supabase project URL"));supabaseUrl=field("https://your-project.supabase.co");supabaseUrl.setText(prefs.getString("supabase_url",defaultSupabaseUrl));root.addView(supabaseUrl)
         root.addView(label("Supabase public anon/publishable key"));anonKey=field("Public client key");anonKey.setText(prefs.getString("anon_key",defaultPublishableKey));root.addView(anonKey)
         root.addView(label("SDC API URL"));apiUrl=field("https://your-api.example.com");apiUrl.setText(prefs.getString("api_url",defaultApiUrl));root.addView(apiUrl)
@@ -59,9 +58,8 @@ class MainActivity : Activity() {
         root.addView(label("Password"));password=field("Password",true);root.addView(password)
         root.addView(button("Sign in"){authenticate(false)})
         root.addView(button("Create account"){authenticate(true)})
-        root.addView(label("Pair this device"))
-        pairingCode=field("Enter 10-digit pairing code");pairingCode.inputType=android.text.InputType.TYPE_CLASS_NUMBER;pairingCode.filters=arrayOf(android.text.InputFilter.LengthFilter(10));root.addView(pairingCode)
-        root.addView(button("Pair this Android device"){claimPairing()})
+        root.addView(label("Automatic device registration"))
+        root.addView(TextView(this).apply { text="After you sign in, this phone registers to your account automatically and appears in your SDC website device list. No pairing code is needed."; textSize=12f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,4,0,12) })
         root.addView(label("Owner-controlled permissions"))
         root.addView(button("Request camera permission"){requestPermissions(arrayOf(Manifest.permission.CAMERA),410)})
         root.addView(button("Choose media to sync"){if(deviceId==null) show("Pair this device first.") else { val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="*/*"; putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime")); addCategory(Intent.CATEGORY_OPENABLE) }; startActivityForResult(i,mediaPicker) }})
@@ -69,7 +67,7 @@ class MainActivity : Activity() {
         root.addView(button("Check assistance requests"){loadSessions()})
         root.addView(button("Check notifications"){loadNotifications()})
         root.addView(button("Open Android app permissions"){startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))})
-        root.addView(button("Sign out"){prefs.edit().remove("access_token").remove("refresh_token").remove("device_id").remove("device_token").apply();deviceId=null;show("Signed out. Android permissions can also be revoked in system Settings.")})
+        root.addView(button("Sign out"){prefs.edit().remove("access_token").remove("refresh_token").apply();show("Signed out. This phone remains registered to your account; sign in again to manage it.")})
         root.addView(TextView(this).apply { text="SDC never records or uploads in the background. Media sync requires choosing each file here. Every future camera or screen-sharing session must be visibly approved on this device and use Android's system prompts."; textSize=12f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,24,0,10) })
         setContentView(scroll)
         deviceId=prefs.getString("device_id",null)
@@ -99,16 +97,27 @@ class MainActivity : Activity() {
         val result=request("POST",base+endpoint,JSONObject().put("email",e).put("password",p))
         val token=result.optString("access_token")
         if(token.isBlank())"Account created. If email confirmation is enabled, confirm your email and then sign in."
-        else{prefs.edit().putString("access_token",token).putString("refresh_token",result.optString("refresh_token")).apply();"Signed in successfully. You can now pair this device."}
+        else{prefs.edit().putString("access_token",token).putString("refresh_token",result.optString("refresh_token")).apply();autoRegisterDevice(token)}
     }}
     private fun saveEmail(e:String){prefs.edit().putString("email",e).apply()}
-    private fun claimPairing(){val code=pairingCode.text.toString().trim();val token=prefs.getString("access_token",null);if(token==null){show("Sign in first.");return};if(code.length!=10||!code.all{it.isDigit()}){show("Enter the 10-digit numeric pairing code.");return};background{
-        val device=JSONObject().put("device_name",Build.MANUFACTURER+" "+Build.MODEL).put("platform","android").put("manufacturer",Build.MANUFACTURER).put("model",Build.MODEL).put("os_version",Build.VERSION.RELEASE).put("app_version","0.2.0")
-        val body=JSONObject().put("code",code).put("device",device)
-        val result=request("POST",prefs.getString("api_url","")+"/api/v1/pairing/claim",body,token,false)
-        val id=result.getJSONObject("device").getString("id");val deviceToken=result.getString("device_token");prefs.edit().putString("device_id",id).putString("device_token",deviceToken).apply();deviceId=id;"Device paired successfully: $id. Device credential stored securely."
-    }}
-
+    private fun autoRegisterDevice(token:String):String {
+        val existingId=prefs.getString("device_id",null)
+        val existingToken=prefs.getString("device_token",null)
+        if(!existingId.isNullOrBlank()&&!existingToken.isNullOrBlank()) {
+            deviceId=existingId
+            return "Signed in. This phone is already registered with SDC (device $existingId)."
+        }
+        val device=JSONObject().put("device_name",Build.MANUFACTURER+" "+Build.MODEL)
+            .put("platform","android").put("manufacturer",Build.MANUFACTURER)
+            .put("model",Build.MODEL).put("os_version",Build.VERSION.RELEASE).put("app_version","0.3.0")
+        val result=request("POST",prefs.getString("api_url","")+"/api/v1/devices/auto-register",device,token,false)
+        val registered=result.getJSONObject("device")
+        val id=registered.getString("id")
+        val deviceToken=result.getString("device_token")
+        prefs.edit().putString("device_id",id).putString("device_token",deviceToken).apply()
+        deviceId=id
+        "Signed in and automatically registered: "+registered.optString("device_name","Android device")+". It will appear in your SDC website."
+    }
 
     private fun loadNotifications(){
         val token=prefs.getString("access_token",null)?:return show("Sign in first.")
