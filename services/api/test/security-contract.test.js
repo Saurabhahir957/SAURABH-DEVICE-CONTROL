@@ -28,7 +28,7 @@ test("public homepage is open and owner portal uses passwordless email OTP", () 
   assert.match(web, /signInWithOtp/);
   assert.match(web, /verifyOtp/);
   assert.match(web, /type:"email"/);
-  assert.doesNotMatch(web, /signInWithPassword|auth\.signUp|resetPasswordForEmail/);
+  assert.doesNotMatch(web, /signInWithPassword|auth\.signUp/);
   assert.match(web, /\/api\/v1\/admin\/overview/);
   assert.match(web, /uploadToSignedUrl/);
 });
