@@ -126,7 +126,9 @@ class MainActivity : Activity() {
             val token=result.optString("access_token")
             if(token.isBlank()) throw Exception("Code verified but no session was returned. Request a new code.")
             prefs.edit().putString("access_token",token).putString("refresh_token",result.optString("refresh_token")).apply()
-            autoRegisterDevice(token)
+            val registered=autoRegisterDevice(token)
+            runOnUiThread { startCompanionService() }
+            registered
         }
     }
     private fun saveEmail(e:String){prefs.edit().putString("email",e).apply()}
