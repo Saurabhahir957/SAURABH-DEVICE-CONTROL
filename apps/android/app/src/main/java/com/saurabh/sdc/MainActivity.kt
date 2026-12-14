@@ -44,6 +44,7 @@ class MainActivity : Activity() {
             .putString("api_url",prefs.getString("api_url",defaultApiUrl))
             .apply()
         render()
+        if(intent?.getBooleanExtra("review_requests",false)==true) loadSessions()
     }
 
     private fun render() {
@@ -171,7 +172,14 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onNewIntent(intent:Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if(intent?.getBooleanExtra("review_requests",false)==true) loadSessions()
+    }
+
     private fun loadSessions(){
+        getSystemService(android.app.NotificationManager::class.java).cancel(2027)
         val token=prefs.getString("access_token",null)
         if(token==null){show("Sign in first.");return}
         background {
