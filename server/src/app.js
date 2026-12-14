@@ -7,5 +7,6 @@ app.set('trust proxy', 1); app.use(helmet()); app.use(cors({ origin: config.cors
 app.use(rateLimit({ windowMs: 60_000, limit: 120 }));
 app.get('/health', (_q, s) => s.json({ ok: true }));
 app.use('/auth', rateLimit({ windowMs: 15 * 60_000, limit: 20 }), auth);
-app.use('/devices', devices); app.use('/media', media); app.use('/sessions', sessions); app.use('/admin', admin); app.use('/me', me);\napp.use('/consent', rateLimit({ windowMs: 15 * 60_000, limit: 20 }), consent);
+app.use('/devices', devices); app.use('/media', media); app.use('/sessions', sessions); app.use('/admin', admin); app.use('/me', me);
+app.use('/consent', rateLimit({ windowMs: 15 * 60_000, limit: 20 }), consent);
 app.use((_q, s) => s.status(404).json({ error: 'Not found' })); app.use(errorHandler);
