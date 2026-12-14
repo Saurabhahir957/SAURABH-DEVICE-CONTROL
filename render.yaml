@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: sdc-api
+    runtime: node
+    plan: free
+    rootDir: services/api
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: SUPABASE_URL
+        value: https://ulijbhqzcmlhamxzpzwo.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: APP_BASE_URL
+        value: https://sdc-portal.onrender.com
+
+  - type: web
+    name: sdc-portal
+    runtime: static
+    plan: free
+    buildCommand: mkdir -p dist && cp index.html app.js styles.css dist/
+    staticPublishPath: ./dist
