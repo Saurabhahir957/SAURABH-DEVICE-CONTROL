@@ -71,6 +71,7 @@ class CompanionService : Service() {
             prefs.edit().putString("access_token", refreshed.first).putString("refresh_token", refreshed.second).apply()
             code = heartbeat(api, deviceId, deviceToken, accessToken)
         }
+        if (code in 200..299) checkPendingSessions(api, deviceId, deviceToken, accessToken)
         if (code == 401 || code == 403 || code == 404) {
             getSystemService(NotificationManager::class.java).notify(2026,
                 Notification.Builder(this, "sdc_companion_status")
@@ -79,6 +80,33 @@ class CompanionService : Service() {
                     .setContentText("Sign in again or check this device's registration.")
                     .setOngoing(true).build())
         }
+    }
+
+    private fun checkPendingSessions(api:String, deviceId:String, deviceToken:String, accessToken:String) {
+        val connection = URL("$api/api/v1/device/sessions").openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 12_000
+        connection.readTimeout = 12_000
+        connection.setRequestProperty("Authorization", "Bearer $accessToken")
+        connection.setRequestProperty("x-sdc-device-id", deviceId)
+        connection.setRequestProperty("x-sdc-device-token", deviceToken)
+        val code = connection.responseCode
+        val body = (if(code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        connection.disconnect()
+        if(code !in 200..299) return
+        val sessions = JSONObject(body).optJSONArray("sessions") ?: return
+        if(sessions.length()==0) return
+        val openApp = PendingIntent.getActivity(this, 1,
+            Intent(this, MainActivity::class.java).putExtra("review_requests", true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        getSystemService(NotificationManager::class.java).notify(2027,
+            Notification.Builder(this, "sdc_companion_status")
+                .setSmallIcon(android.R.drawable.stat_notify_more)
+                .setContentTitle("SDC assistance request")
+                .setContentText("${sessions.length()} request(s) waiting. Tap to review on this phone.")
+                .setContentIntent(openApp)
+                .setAutoCancel(true)
+                .build())
     }
 
     private fun heartbeat(api:String, deviceId:String, deviceToken:String, accessToken:String):Int {
