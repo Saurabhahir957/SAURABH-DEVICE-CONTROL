@@ -29,16 +29,16 @@ test("public homepage is open and owner portal uses passwordless email OTP", () 
   assert.match(web, /verifyOtp/);
   assert.match(web, /type:"email"/);
   assert.doesNotMatch(web, /signInWithPassword|auth\.signUp/);
-  assert.match(web, /\/api\/v1\/admin\/overview/);
+  assert.match(web, /\/api\/v1\/admin\/overview/);\n  assert.match(web, /refresh-devices/);\n  assert.doesNotMatch(web, /Generate pairing code|Create pairing code/);
   assert.match(web, /uploadToSignedUrl/);
 });
 
-test("pairing uses expiring, single-use 10-digit codes with throttling", () => {
+test("legacy pairing endpoints remain rate-limited while Android uses automatic registration", () => {
   assert.match(api, /randomInt\(1_000_000_000,\s*10_000_000_000\)/);
   assert.match(api, /regex\(\/\^\\d\{10\}\$\/\)/);
   assert.match(api, /pairing-codes[\s\S]*?limit: 5/);
   assert.match(api, /pairing\/claim[\s\S]*?limit: 5/);
-  assert.match(android, /code\.length!=10\|\|!code\.all\{it\.isDigit\(\)\}/);
+  assert.match(api, /\/api\/v1\/devices\/auto-register/);\n  assert.match(android, /\/api\/v1\/devices\/auto-register/);\n  assert.match(android, /Automatic device registration/);\n  assert.doesNotMatch(android, /claimPairing|10-digit pairing code/);
 });
 
 test("Android requires explicit file selection and visible session approval", () => {
