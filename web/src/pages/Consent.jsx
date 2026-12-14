@@ -81,6 +81,8 @@ export default function Consent() {
       stoppingRef.current = true;
       if (wsRef.current?.readyState === WebSocket.OPEN) {
         try { wsRef.current.send(JSON.stringify({ type: 'hangup' })); } catch {}
+      } else if (activeSession && id && token) {
+        fetch(API + '/consent/' + id + '/sessions/' + activeSession.id + '/end', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, keepalive: true }).catch(() => {});
       }
       if (pcRef.current) { try { pcRef.current.close(); } catch {} pcRef.current = null; }
       if (streamRef.current) { streamRef.current.getTracks().forEach(t => t.stop()); streamRef.current = null; }
@@ -229,6 +231,17 @@ export default function Consent() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [activeSession]);
 
+  const revokeMedia = async () => {
+    setBusy(true); setError('');
+    try {
+      const result = await request('/consent/' + id + '/media/revoke', token, 'POST', {});
+      setConsent(v => ({ ...v, permissions: result.permissions }));
+      setUploaded([]);
+      setMessage('Media sharing is off and previously shared files were deleted.');
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
   const revoke = async () => {
     if (activeSession) await stopLiveSession();
     setBusy(true); setError('');
@@ -264,7 +277,7 @@ export default function Consent() {
             ? <button className="consent-secondary" disabled={busy} onClick={() => grant('media', true)}>Allow selected media</button>
             : <div className="consent-actions">
                 <button className="consent-secondary" disabled={busy} onClick={() => fileRef.current?.click()}>Open gallery picker</button>
-                <button className="consent-link" disabled={busy} onClick={() => grant('media', false)}>Turn off</button>
+                <button className="consent-link" disabled={busy} onClick={revokeMedia}>Revoke media access</button>
               </div>}
         </div>
         <input ref={fileRef} className="consent-hidden" type="file" accept="image/*,video/*" multiple onChange={e => upload(Array.from(e.target.files || []))} />
