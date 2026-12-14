@@ -25,7 +25,7 @@ The dedicated Supabase project is created and configured. Migrations 001–006 a
 
 - Live camera/screen transport: approval prompts exist, but WebRTC media transport and TURN configuration are not implemented.
 - Push notifications: in-app notifications exist; Firebase Cloud Messaging is not connected.
-- Render deployment blueprint is committed in `render.yaml`; the services still need to be created in a connected Render account and health-checked.
+- Render deployment is live: portal at `https://sdc-portal-nofs.onrender.com` and API at `https://sdc-api-nofs.onrender.com`; API startup is confirmed in Render logs. Public `/health` verification and browser sign-in still need external end-to-end confirmation.
 - APK installation, real account pairing and media upload on a physical Android device still need end-to-end testing.
 
 ## Security principles
