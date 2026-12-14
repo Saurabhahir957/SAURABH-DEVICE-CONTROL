@@ -13,19 +13,19 @@ A consent-based device management and remote-assistance project.
 - Individually selected image/video upload to a private Supabase Storage bucket, with explicit consent and owner deletion.
 - Visible Android approval/rejection prompts for camera and screen-share requests.
 - Android companion account sign-in, pairing, encrypted local credential storage and GitHub Actions APK workflow.
-- Database migrations 001 through 005 for tenant isolation, private storage, pairing, sessions, notifications, device credentials and write-policy hardening.
+- Database migrations 001 through 006 for tenant isolation, private storage, pairing, sessions, notifications, device credentials and write-policy hardening.
 - GitHub Actions static validation and security-contract tests pass.
 - Android debug APK compilation and packaging pass in GitHub Actions.
 
 ## Supabase backend
 
-The dedicated Supabase project is created and configured. Migrations 001–005 are applied and verified. See [Supabase project setup](supabase/PROJECT_SETUP.md).
+The dedicated Supabase project is created and configured. Migrations 001–006 are applied; RLS is enabled on all SDC tables. See [Supabase project setup](supabase/PROJECT_SETUP.md).
 
 ## Not yet complete or verified
 
 - Live camera/screen transport: approval prompts exist, but WebRTC media transport and TURN configuration are not implemented.
 - Push notifications: in-app notifications exist; Firebase Cloud Messaging is not connected.
-- Production API/static hosting deployment has not been performed.
+- Render deployment blueprint is committed in `render.yaml`; the services still need to be created in a connected Render account and health-checked.
 - APK installation, real account pairing and media upload on a physical Android device still need end-to-end testing.
 
 ## Security principles
