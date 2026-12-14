@@ -13,7 +13,7 @@ services:
       - key: SUPABASE_ANON_KEY
         sync: false
       - key: APP_BASE_URL
-        value: https://sdc-portal.onrender.com
+        value: https://sdc-portal-nofs.onrender.com
 
   - type: web
     name: sdc-portal
