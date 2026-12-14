@@ -1,4 +1,4 @@
-import { Router, raw } from 'express';
+import express, { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../db.js';
@@ -69,7 +69,7 @@ r.post('/:id/media', consentAuth, wrap(async (req, res) => {
   res.status(201).json({ id: data.id, upload_path: `/consent/${req.consent.id}/media/${data.id}` });
 }));
 
-r.put('/:id/media/:mediaId', consentAuth, raw({ type: '*/*', limit: config.maxUploadBytes }), wrap(async (req, res) => {
+r.put('/:id/media/:mediaId', consentAuth, express.raw({ type: '*/*', limit: config.maxUploadBytes }), wrap(async (req, res) => {
   if (!req.consent.permissions?.media) throw new HttpError(403, 'Media sharing has not been approved');
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, 'Empty upload');
   const { data: media } = await db.from('browser_media').select('*').eq('id', req.params.mediaId)
