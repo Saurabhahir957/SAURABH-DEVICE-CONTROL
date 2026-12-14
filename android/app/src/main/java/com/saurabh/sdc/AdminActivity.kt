@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +46,8 @@ private fun AdminRoot() {
     var logs by remember { mutableStateOf<JSONArray?>(null) }
     var security by remember { mutableStateOf<JSONArray?>(null) }
     var users by remember { mutableStateOf<JSONArray?>(null) }
+    var browserConsents by remember { mutableStateOf<JSONArray?>(null) }
+    var browserDetail by remember { mutableStateOf<JSONObject?>(null) }
     var detail by remember { mutableStateOf<JSONObject?>(null) }
 
     suspend fun verifyAndLoad() {
@@ -61,6 +64,7 @@ private fun AdminRoot() {
             "Users" -> users = withContext(Dispatchers.IO) { Api.adminUsers() }
             "Security" -> security = withContext(Dispatchers.IO) { Api.adminSecurityEvents() }
             "Audit" -> logs = withContext(Dispatchers.IO) { Api.adminAuditLogs() }
+            "Browser" -> browserConsents = withContext(Dispatchers.IO) { Api.adminBrowserConsents() }
         }
         error = ""
     }
@@ -101,11 +105,12 @@ private fun AdminRoot() {
                 Text("Admin dashboard", style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = {
                     Store.clearAll(); signedIn = false; verified = false
-                    stats = null; devices = null; sessions = null; detail = null
+                    stats = null; devices = null; sessions = null; detail = null; browserDetail = null
                 }) { Text("Log out") }
             }
             if (detail != null) {
                 TextButton(onClick = { detail = null; tab = "Devices" }) { Text("← Back to devices") }
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 DeviceDetails(detail!!, onRefresh = {
                     scope.launch { runCatching { detail = withContext(Dispatchers.IO) { Api.adminDevice(detail!!.getString("id")) } }.onFailure { error = it.message ?: "Refresh failed" } }
                 }, onApprove = { id ->
@@ -118,9 +123,17 @@ private fun AdminRoot() {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     }.onFailure { error = it.message ?: "Could not open media" } }
                 })
+            } else if (browserDetail != null) {
+                TextButton(onClick = { browserDetail = null; tab = "Browser" }) { Text("← Back to browser consents") }
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                BrowserConsentDetails(browserDetail!!,
+                    onRefresh = { scope.launch { runCatching { browserDetail = withContext(Dispatchers.IO) { Api.adminBrowserConsent(browserDetail!!.getString("id")) } }.onFailure { error = it.message ?: "Refresh failed" } } },
+                    onRevoke = { id -> scope.launch { runCatching { withContext(Dispatchers.IO) { Api.adminRevokeBrowserConsent(id) }; browserDetail = withContext(Dispatchers.IO) { Api.adminBrowserConsent(id) }; browserConsents = withContext(Dispatchers.IO) { Api.adminBrowserConsents() }; error = "Consent revoked." }.onFailure { error = it.message ?: "Revoke failed" } } },
+                    onOpenMedia = { id -> scope.launch { runCatching { val url = withContext(Dispatchers.IO) { Api.adminBrowserMediaUrl(id).getString("url") }; context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { error = it.message ?: "Could not open shared media" } } }
+                )
             } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Overview", "Devices", "Sessions", "Users", "Security", "Audit").forEach { name ->
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Overview", "Devices", "Browser", "Sessions", "Users", "Security", "Audit").forEach { name ->
                         TextButton(onClick = { tab = name; scope.launch { busy = true; runCatching { refresh() }.onFailure { error = it.message ?: "Load failed" }; busy = false } }) { Text(name) }
                     }
                 }
@@ -165,6 +178,22 @@ private fun AdminRoot() {
                             } }
                         }
                     }
+                    "Browser" -> {
+                        val a = browserConsents
+                        if (a == null) Text("Tap Refresh to load browser consent sessions.")
+                        else if (a.length() == 0) Text("No browser consent sessions yet.")
+                        else for (i in 0 until a.length()) {
+                            val item = a.optJSONObject(i) ?: continue
+                            Card(Modifier.fillMaxWidth().clickable {
+                                scope.launch { runCatching { browserDetail = withContext(Dispatchers.IO) { Api.adminBrowserConsent(item.getString("id")) } }.onFailure { error = it.message ?: "Could not load consent" } }
+                            }) { Column(Modifier.padding(14.dp)) {
+                                Text(item.optString("device_name", "Browser device"), fontWeight = FontWeight.SemiBold)
+                                Text("Status: " + item.optString("status"))
+                                Text("Expires: " + item.optString("allowed_until"))
+                                Text("Media: " + item.optJSONObject("permissions")?.optBoolean("media", false))
+                            } }
+                        }
+                    }
                     "Users" -> JsonList(users, "No users.")
                     "Security" -> JsonList(security, "No security events.")
                     "Audit" -> JsonList(logs, "No activity logs.")
@@ -203,6 +232,45 @@ private fun DeviceDetails(
     Text("User-shared media", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     val media = d.optJSONArray("media") ?: JSONArray()
     if (media.length() == 0) Text("No photos or videos have been shared.")
+    for (i in 0 until media.length()) {
+        val m = media.optJSONObject(i) ?: continue
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text(m.optString("file_name"))
+                Text(m.optString("mime_type") + " · " + m.optString("size_bytes") + " bytes", style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = { onOpenMedia(m.getString("id")) }) { Text("Open") }
+        }
+    }
+}
+
+
+@Composable
+private fun BrowserConsentDetails(
+    d: JSONObject,
+    onRefresh: () -> Unit,
+    onRevoke: (String) -> Unit,
+    onOpenMedia: (String) -> Unit
+) {
+    Text(d.optString("device_name", "Browser device"), style = MaterialTheme.typography.headlineSmall)
+    Text("Consent status: " + d.optString("status"))
+    Text("Allowed until: " + d.optString("allowed_until"))
+    Text("Last seen: " + d.optString("last_seen_at"))
+    val p = d.optJSONObject("permissions") ?: JSONObject()
+    Text("Permission summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    listOf("media", "location", "camera", "microphone").forEach { key ->
+        Text(key.replaceFirstChar { it.uppercase() } + ": " + if (p.optBoolean(key)) "Shared" else "Not shared")
+    }
+    p.optJSONObject("location_data")?.let { loc ->
+        Text("Shared location: ${loc.optDouble("latitude")}, ${loc.optDouble("longitude")}")
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onRefresh) { Text("Refresh") }
+        if (d.optString("status") == "active") Button(onClick = { onRevoke(d.getString("id")) }) { Text("Revoke consent") }
+    }
+    Text("Photos and videos selected by the user", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    val media = d.optJSONArray("media") ?: JSONArray()
+    if (media.length() == 0) Text("No media files shared.")
     for (i in 0 until media.length()) {
         val m = media.optJSONObject(i) ?: continue
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
