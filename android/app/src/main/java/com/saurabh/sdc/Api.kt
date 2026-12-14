@@ -45,5 +45,15 @@ object Api {
         obj("POST", "/media/authorize", JSONObject().put("device_id", dev).put("file_name", name).put("mime_type", mime).put("size_bytes", size))
     fun complete(id: String) { exec("POST", "/media/$id/complete") }
     fun myMedia(): JSONArray = JSONArray(exec("GET", "/media"))
+    fun adminStats(): JSONObject = obj("GET", "/admin/stats")
+    fun adminDevices(): JSONArray = JSONArray(exec("GET", "/admin/devices"))
+    fun adminDevice(id: String): JSONObject = obj("GET", "/admin/devices/$id")
+    fun adminUsers(): JSONArray = JSONArray(exec("GET", "/admin/users"))
+    fun adminSecurityEvents(): JSONArray = JSONArray(exec("GET", "/admin/security-events"))
+    fun adminAuditLogs(): JSONArray = JSONArray(exec("GET", "/admin/audit-logs"))
+    fun adminApproveDevice(id: String) { exec("POST", "/admin/devices/$id/approve") }
+    fun requestSession(deviceId: String, kind: String): JSONObject =
+        obj("POST", "/sessions", JSONObject().put("device_id", deviceId).put("kind", kind))
+    fun adminMediaUrl(id: String): JSONObject = obj("GET", "/admin/media/$id/url")
     fun deleteAccount() { exec("DELETE", "/me", JSONObject().put("confirm", "DELETE")) }
 }
