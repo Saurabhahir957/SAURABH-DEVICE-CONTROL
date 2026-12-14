@@ -30,6 +30,7 @@ r.post('/devices/:id/approve', wrap(async (req, res) => {
 r.get('/users', wrap(async (req, res) => { const { data } = await db.from('profiles').select('id,email,display_name,created_at').order('created_at', { ascending: false }).limit(500); await audit(req, 'admin.users_listed'); res.json(data); }));
 // Browser-only consent sessions; the permanent link contains no user identity.
 r.get('/browser-consents', wrap(async (req, res) => {
+  await db.from('browser_consents').update({ status: 'expired' }).eq('status', 'active').lte('allowed_until', new Date().toISOString());
   const { data, error } = await db.from('browser_consents').select('id,device_name,status,allowed_until,permissions,created_at,last_seen_at,revoked_at')
     .order('created_at', { ascending: false }).limit(200);
   if (error) throw error;
@@ -37,6 +38,7 @@ r.get('/browser-consents', wrap(async (req, res) => {
   res.json(data);
 }));
 r.get('/browser-consents/:id', wrap(async (req, res) => {
+  await db.from('browser_consents').update({ status: 'expired' }).eq('id', req.params.id).eq('status', 'active').lte('allowed_until', new Date().toISOString());
   const { data: c, error } = await db.from('browser_consents').select('id,device_name,status,allowed_until,permissions,created_at,last_seen_at,revoked_at')
     .eq('id', req.params.id).maybeSingle();
   if (error) throw error;
