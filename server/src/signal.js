@@ -38,21 +38,33 @@ async function authorize(message) {
   return null;
 }
 
+async function resetSessionPermission(sessionId) {
+  const { data: session } = await db.from('browser_sessions').select('consent_id,kind').eq('id', sessionId).maybeSingle();
+  if (!session) return;
+  const { data: consent } = await db.from('browser_consents').select('permissions').eq('id', session.consent_id).maybeSingle();
+  if (!consent) return;
+  const permissions = { ...(consent.permissions || {}), [session.kind]: false };
+  await db.from('browser_consents').update({ permissions }).eq('id', session.consent_id);
+}
+
 async function finishSession(sessionId, role) {
   const now = new Date().toISOString();
   await db.from('browser_sessions').update({
     status: 'ended', ended_at: now, ended_by: role === 'admin' ? 'admin' : 'user'
   }).eq('id', sessionId).eq('status', 'active');
+  await resetSessionPermission(sessionId);
 }
 
-export function endSignalSession(sessionId) {
+export async function endSignalSession(sessionId) {
   const room = rooms.get(sessionId);
-  if (!room) return;
-  for (const ws of room.values()) {
-    send(ws, { type: 'hangup' });
-    try { ws.close(1000, 'Session ended'); } catch {}
+  if (room) {
+    for (const ws of room.values()) {
+      send(ws, { type: 'hangup' });
+      try { ws.close(1000, 'Session ended'); } catch {}
+    }
+    rooms.delete(sessionId);
   }
-  rooms.delete(sessionId);
+  await resetSessionPermission(sessionId);
 }
 
 export function attachSignal(server) {
@@ -101,10 +113,10 @@ export function attachSignal(server) {
             if (!live || live.status !== 'active' || new Date(live.expires_at).getTime() <= Date.now() ||
                 !consent || consent.status !== 'active' || new Date(consent.allowed_until).getTime() <= Date.now()) {
               await db.from('browser_sessions').update({ status: 'expired', ended_at: current, ended_by: 'system' }).eq('id', identity.session_id).eq('status', 'active');
-              endSignalSession(identity.session_id);
+              await endSignalSession(identity.session_id);
               clearInterval(timer);
             }
-          } catch { endSignalSession(identity.session_id); clearInterval(timer); }
+          } catch { await endSignalSession(identity.session_id); clearInterval(timer); }
         }, 5000);
         timer.unref?.();
         ws.once('close', () => clearInterval(timer));
