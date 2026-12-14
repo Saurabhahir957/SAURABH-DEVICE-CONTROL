@@ -1,0 +1,22 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+const cors={ "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods":"GET, OPTIONS" };
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
+Deno.serve(async(req)=>{
+ if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
+ if(req.method!=="GET") return json({error:"Method not allowed"},405);
+ const url=Deno.env.get("SUPABASE_URL")!, service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, anon=Deno.env.get("SUPABASE_ANON_KEY")!;
+ const bearer=req.headers.get("Authorization")||"";
+ if(!bearer.startsWith("Bearer ")) return json({error:"Administrator session required."},401);
+ const auth=createClient(url,anon,{auth:{persistSession:false},global:{headers:{Authorization:bearer}}});
+ const {data:{user},error:authError}=await auth.auth.getUser(bearer.slice(7));
+ if(authError||!user) return json({error:"Invalid administrator session."},401);
+ const db=createClient(url,service,{auth:{persistSession:false}});
+ const {data:profile}=await db.from("profiles").select("role").eq("id",user.id).maybeSingle();
+ if(profile?.role!=="admin") return json({error:"Administrator access required."},403);
+ const {data:devices,error}=await db.from("sdc_consent_devices").select("id,device_name,manufacturer,model,os_version,app_version,status,consent_confirmed_at,last_seen_at,created_at").order("created_at",{ascending:false}).limit(500);
+ if(error) return json({error:"Could not load consent devices."},500);
+ const ids=(devices||[]).map(x=>x.id);
+ const {data:permissions}=ids.length?await db.from("sdc_consent_device_permissions").select("device_id,permission,status,purpose,confirmed_at,updated_at").in("device_id",ids):{data:[]};
+ return json({devices:(devices||[]).map(d=>({...d,permissions:(permissions||[]).filter(p=>p.device_id===d.id)}))});
+});
