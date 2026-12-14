@@ -29,6 +29,8 @@ class MainActivity : Activity() {
     private lateinit var pairingCode: EditText
     private var deviceId: String? = null
     private val mediaPicker = 7301
+    private val defaultSupabaseUrl = "https://ulijbhqzcmlhamxzpzwo.supabase.co"
+    private val defaultPublishableKey = "sb_publishable_0ii8fwRxVb2EpFtx-dxH5g_AmegMZY5"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,8 +50,8 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text="SAURABH DEVICE CONTROL"; textSize=22f; setTextColor(0xFFEAF3FF.toInt()) })
         root.addView(label("SDC COMPANION · SIGN-IN AND DEVICE CONSENT"))
         status=TextView(this).apply { text="Sign in to pair this device. Camera and media access remain off until you explicitly request them."; textSize=13f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,12,0,18) };root.addView(status)
-        root.addView(label("Supabase project URL"));supabaseUrl=field("https://your-project.supabase.co");supabaseUrl.setText(prefs.getString("supabase_url",""));root.addView(supabaseUrl)
-        root.addView(label("Supabase public anon/publishable key"));anonKey=field("Public client key");anonKey.setText(prefs.getString("anon_key",""));root.addView(anonKey)
+        root.addView(label("Supabase project URL"));supabaseUrl=field("https://your-project.supabase.co");supabaseUrl.setText(prefs.getString("supabase_url",defaultSupabaseUrl));root.addView(supabaseUrl)
+        root.addView(label("Supabase public anon/publishable key"));anonKey=field("Public client key");anonKey.setText(prefs.getString("anon_key",defaultPublishableKey));root.addView(anonKey)
         root.addView(label("SDC API URL"));apiUrl=field("https://your-api.example.com");apiUrl.setText(prefs.getString("api_url",""));root.addView(apiUrl)
         root.addView(button("Save connection settings"){saveConfig()})
         root.addView(label("Account email"));email=field("you@example.com");email.setText(prefs.getString("email",""));root.addView(email)
