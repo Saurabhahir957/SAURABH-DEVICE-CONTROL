@@ -11,3 +11,15 @@ test('device is offline unless recently seen', () => {
 test('mime allowlist', () => { assert.ok(mimeAllowed('image/jpeg')); assert.ok(!mimeAllowed('application/x-msdownload')); assert.ok(!mimeAllowed('text/html')); });
 test('file names are sanitised', () => { assert.equal(safeName('../../etc/passwd'), '.._.._etc_passwd'); assert.ok(!safeName('a/b\\c').includes('/')); });
 test('password policy', () => { assert.ok(!passwordOk('short1A')); assert.ok(!passwordOk('alllowercase123')); assert.ok(passwordOk('GoodPassw0rdX')); });
+
+import { mediaSignatureAllowed } from '../src/lib/security.js';
+test('media upload checks the file signature against its declared MIME type', () => {
+  const jpeg = Buffer.from([0xff,0xd8,0xff,0xe0,0,0,0,0,0,0,0,0]);
+  const png = Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,0]);
+  const webm = Buffer.from([0x1a,0x45,0xdf,0xa3,0,0,0,0,0,0,0,0]);
+  assert.equal(mediaSignatureAllowed(jpeg, 'image/jpeg'), true);
+  assert.equal(mediaSignatureAllowed(png, 'image/png'), true);
+  assert.equal(mediaSignatureAllowed(webm, 'video/webm'), true);
+  assert.equal(mediaSignatureAllowed(jpeg, 'image/png'), false);
+  assert.equal(mediaSignatureAllowed(Buffer.from('<html></html>'), 'image/jpeg'), false);
+});
