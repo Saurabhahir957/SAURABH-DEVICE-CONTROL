@@ -6,4 +6,7 @@ export const config = {
   // Fail closed: a new device must remain pending until an owner/admin approves it.
   requirePairingApproval: process.env.REQUIRE_PAIRING_APPROVAL !== 'false',
   maxUploadBytes: Number(process.env.MAX_UPLOAD_MB || 50) * 1024 * 1024,
+  turnUrls: (process.env.TURN_URLS || '').split(',').map(v => v.trim()).filter(Boolean),
+  turnUsername: process.env.TURN_USERNAME || '',
+  turnCredential: process.env.TURN_CREDENTIAL || '',
 };
