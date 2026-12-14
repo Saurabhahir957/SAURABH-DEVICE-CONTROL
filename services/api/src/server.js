@@ -106,6 +106,26 @@ app.post("/api/v1/devices", requireUser, async (req, res) => {
   res.status(201).json({ device: data });
 });
 
+app.post("/api/v1/devices/auto-register", requireUser, async (req, res) => {
+  const parsed = deviceSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid device details.", issues: parsed.error.issues });
+  const { data: device, error } = await req.supabase.from("devices")
+    .insert({ ...parsed.data, owner_id: req.user.id, status: "offline" })
+    .select("id,device_name,platform,status,created_at").single();
+  if (error) return res.status(400).json({ error: "Automatic device registration failed." });
+  const deviceToken = randomBytes(32).toString("base64url");
+  const deviceHash = createHash("sha256").update(deviceToken).digest("hex");
+  const { error: credentialError } = await req.supabase.from("device_credentials").insert({
+    device_id: device.id, owner_id: req.user.id, token_hash: deviceHash
+  });
+  if (credentialError) {
+    await req.supabase.from("devices").delete().eq("id", device.id);
+    return res.status(400).json({ error: "Could not create secure companion credentials." });
+  }
+  await audit(req, "device.auto_registered", { platform: parsed.data.platform }, device.id);
+  res.status(201).json({ device, device_token: deviceToken, message: "Device registered to the signed-in owner's account. Sensitive access still requires on-device approval." });
+});
+
 app.post("/api/v1/pairing-codes", rateLimit({ windowMs: 5 * 60_000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false }), requireUser, async (req, res) => {
   const raw = String(randomInt(1_000_000_000, 10_000_000_000));
   const tokenHash = createHash("sha256").update(raw).digest("hex");
