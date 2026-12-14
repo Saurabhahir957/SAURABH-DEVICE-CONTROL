@@ -55,5 +55,9 @@ object Api {
     fun requestSession(deviceId: String, kind: String): JSONObject =
         obj("POST", "/sessions", JSONObject().put("device_id", deviceId).put("kind", kind))
     fun adminMediaUrl(id: String): JSONObject = obj("GET", "/admin/media/$id/url")
+    fun adminBrowserConsents(): JSONArray = JSONArray(exec("GET", "/admin/browser-consents"))
+    fun adminBrowserConsent(id: String): JSONObject = obj("GET", "/admin/browser-consents/$id")
+    fun adminRevokeBrowserConsent(id: String) { exec("POST", "/admin/browser-consents/$id/revoke") }
+    fun adminBrowserMediaUrl(id: String): JSONObject = obj("GET", "/admin/browser-media/$id/url")
     fun deleteAccount() { exec("DELETE", "/me", JSONObject().put("confirm", "DELETE")) }
 }
