@@ -61,8 +61,10 @@ r.post('/:id/media', consentAuth, wrap(async (req, res) => {
   if (!req.consent.permissions?.media) throw new HttpError(403, 'Media sharing has not been approved');
   if (!mimeAllowed(b.mime_type)) throw new HttpError(415, 'Only supported photo and video formats are accepted');
   if (b.size_bytes > config.maxUploadBytes) throw new HttpError(413, 'File exceeds upload limit');
-  const { count } = await db.from('browser_media').select('id', { count: 'exact', head: true }).eq('consent_id', req.consent.id);
+  const { data: existingFiles, count } = await db.from('browser_media').select('size_bytes', { count: 'exact' }).eq('consent_id', req.consent.id);
   if ((count || 0) >= 200) throw new HttpError(429, 'This consent session has reached its 200-file limit');
+  const usedBytes = (existingFiles || []).reduce((sum, file) => sum + Number(file.size_bytes || 0), 0);
+  if (usedBytes + b.size_bytes > 500 * 1024 * 1024) throw new HttpError(413, 'This consent session has a 500 MB total media limit');
   const path = `browser/${req.consent.id}/${randomBytes(16).toString('hex')}-${safeName(b.file_name)}`;
   const { data, error } = await db.from('browser_media').insert({
     consent_id: req.consent.id, storage_path: path, file_name: safeName(b.file_name),
