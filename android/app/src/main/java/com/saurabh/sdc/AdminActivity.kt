@@ -256,7 +256,10 @@ private fun BrowserConsentDetails(
     d: JSONObject,
     onRefresh: () -> Unit,
     onRevoke: (String) -> Unit,
-    onOpenMedia: (String) -> Unit
+    onOpenMedia: (String) -> Unit,
+    onRequestSession: (String, String) -> Unit,
+    onEndSession: (String, String) -> Unit,
+    onJoinSession: (String) -> Unit
 ) {
     Text(d.optString("device_name", "Browser device"), style = MaterialTheme.typography.headlineSmall)
     Text("Consent status: " + d.optString("status"))
