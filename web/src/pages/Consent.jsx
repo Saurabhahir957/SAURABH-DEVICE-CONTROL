@@ -37,6 +37,7 @@ export default function Consent() {
   const [activeSession, setActiveSession] = useState(null);
   const [stream, setStream] = useState(null);
   const [connection, setConnection] = useState('Not connected');
+  const [finished, setFinished] = useState(false);
   const fileRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -253,6 +254,15 @@ export default function Consent() {
     finally { setBusy(false); }
   };
 
+  const finishAndReturn = async () => {
+    if (activeSession) await stopLiveSession();
+    setFinished(true);
+  };
+  const goBack = () => {
+    if (window.history.length > 1) window.history.back();
+    else window.location.assign('/');
+  };
+
   const revoke = async () => {
     if (activeSession) await stopLiveSession();
     setBusy(true); setError('');
@@ -280,6 +290,14 @@ export default function Consent() {
         </label>
         <button className="consent-primary" disabled={busy} onClick={start}>{busy ? 'Please wait…' : 'Continue'}</button>
         <p className="consent-note">This duration is an upper limit, not permission for continuous background access. Browser permissions are still requested separately.</p>
+      </> : finished ? <>
+        <div className="consent-thanks">
+          <h2>Thank you</h2>
+          <p>Your selected sharing is saved. The consent window remains active until {new Date(consent.allowed_until).toLocaleString()} or until you revoke it.</p>
+          <p>Live camera/microphone sharing has been stopped before leaving this page.</p>
+          <button className="consent-primary" onClick={goBack}>Return</button>
+          <button className="consent-danger" disabled={busy} onClick={async () => { await revoke(); goBack(); }}>Revoke access and return</button>
+        </div>
       </> : <>
         <div className="consent-timer"><span>Time remaining</span><strong>{remaining}</strong><small>Expires {new Date(consent.allowed_until).toLocaleString()}</small></div>
         <div className="consent-option">
@@ -320,7 +338,8 @@ export default function Consent() {
             {activeSession?.id === s.id && <button className="consent-danger" disabled={busy} onClick={stopLiveSession}>Stop live session</button>}
           </div>}
         </div>)}
-        <button className="consent-danger" disabled={busy} onClick={revoke}>Revoke all sharing and finish</button>
+        <button className="consent-primary" disabled={busy} onClick={finishAndReturn}>Thank you — finish and return</button>
+        <button className="consent-danger" disabled={busy} onClick={revoke}>Revoke all sharing</button>
         <p className="consent-note">Closing this page stops live camera/microphone sharing. The server also enforces expiry and revocation.</p>
       </>}
     </section>
