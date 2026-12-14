@@ -1,9 +1,0 @@
-{
-  "name": "saurabh-device-control",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Consent-based device management and remote assistance platform",
-  "scripts": {
-    "check": "node --check app.js"
-  }
-}
