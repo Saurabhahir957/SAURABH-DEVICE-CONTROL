@@ -136,7 +136,7 @@ r.post('/:id/sessions/:sessionId/end', consentAuth, wrap(async (req, res) => {
   if (['ended','denied','expired'].includes(s.status)) return res.json(s);
   const { data, error } = await db.from('browser_sessions').update({ status: 'ended', ended_at: now, ended_by: 'user' }).eq('id', s.id).select().single();
   if (error) throw error;
-  endSignalSession(s.id);
+  await endSignalSession(s.id);
   res.json(data);
 }));
 
@@ -164,7 +164,7 @@ r.post('/:id/revoke', consentAuth, wrap(async (req, res) => {
   if (mediaPaths.length) { await db.storage.from('media').remove(mediaPaths); await db.from('browser_media').delete().eq('consent_id', req.consent.id); }
   const { data: activeSessions } = await db.from('browser_sessions').select('id').eq('consent_id', req.consent.id).in('status', ['requested','approved','active']);
   await db.from('browser_sessions').update({ status: 'ended', ended_at: now, ended_by: 'user' }).eq('consent_id', req.consent.id).in('status', ['requested','approved','active']);
-  for (const session of activeSessions || []) endSignalSession(session.id);
+  for (const session of activeSessions || []) await endSignalSession(session.id);
   const { error } = await db.from('browser_consents').update({
     status: 'revoked', revoked_at: now,
     permissions: { camera: false, microphone: false, location: false, media: false, location_data: null }
