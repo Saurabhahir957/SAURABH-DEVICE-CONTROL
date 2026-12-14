@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { db } from '../db.js';
 import { wrap, HttpError } from '../middleware.js';
 import { hashToken, mimeAllowed, safeName, mediaSignatureAllowed } from '../lib/security.js';
-import { config } from '../config.js';\nimport { endSignalSession } from '../signal.js';
+import { config } from '../config.js';
+import { endSignalSession } from '../signal.js';
 
 export const r = Router();
 const permissions = ['camera', 'microphone', 'location', 'media'];
