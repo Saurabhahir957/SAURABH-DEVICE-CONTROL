@@ -35,13 +35,14 @@ Never put a Supabase service-role/secret key in the website, Android APK, Git re
 
 ## Remaining deployment work
 
-- Deploy `services/api` to a Node.js host and set the environment variables above.
-- Set the deployed API base URL and Supabase URL/publishable key in the web portal's Connection settings.
-- Configure Supabase Auth email confirmation and the deployed site's redirect URL.
+- Render API is deployed at `https://sdc-api-nofs.onrender.com`; startup was confirmed in Render logs.
+- Render portal is deployed at `https://sdc-portal-nofs.onrender.com`.
+- `APP_BASE_URL` is set on the API to the exact portal origin. The web portal and Android companion now prefill the deployed API URL.
+- Configure Supabase Auth email confirmation and add `https://sdc-portal-nofs.onrender.com/**` to the allowed redirect URLs; set the Site URL to `https://sdc-portal-nofs.onrender.com`.
 - Run real sign-up/sign-in, pairing, session approval/rejection, private upload/delete and cross-account isolation tests.
 - Live camera/screen streaming is not implemented. Any future live assistance must remain visibly active, explicitly approved on-device, permission-gated and easy to stop.
 
 
 ## Hosting blueprint
 
-A free-tier Render blueprint is committed at the repository root as `render.yaml`. It defines a Node API service and a static portal. Deploy it from Render after connecting this GitHub repository. The API's `SUPABASE_ANON_KEY` must be set in Render's private environment settings using the Supabase project's publishable key. Never use a service-role key. After Render assigns service URLs, set the exact portal origin in `APP_BASE_URL` and configure the portal and Android app with the API URL. The web and Android clients already have the Supabase URL and publishable key prefilled.
+A free-tier Render blueprint is committed at the repository root as `render.yaml`. It defines a Node API service and a static portal. Deploy it from Render after connecting this GitHub repository. The API's `SUPABASE_ANON_KEY` must be set in Render's private environment settings using the Supabase project's publishable key. Never use a service-role key. The current Render URLs are `https://sdc-portal-nofs.onrender.com` (portal) and `https://sdc-api-nofs.onrender.com` (API). These values are already set in the running service and client defaults. The web and Android clients already have the Supabase URL and publishable key prefilled.
