@@ -66,7 +66,7 @@ r.get('/:token', wrap(async (req, res) => {
 
 r.post('/:token/respond', wrap(async (req, res) => {
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(req.params.token)) throw new HttpError(404, 'Consent request not found');
-  const body = z.object({ decision: z.enum(['approved','denied']), approved: capabilitySchema.optional() })
+  const body = z.object({ decision: z.enum(['approved','denied']), approved: z.array(z.enum(capabilities)).max(4).optional() })
     .refine(v => v.decision === 'denied' || (v.approved?.length || 0) > 0, 'Select at least one permission to approve').parse(req.body);
   const tokenHash = hash(req.params.token);
   const { data: current, error: lookupError } = await db.from('consent_requests').select('id,requested')
