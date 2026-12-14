@@ -47,7 +47,7 @@ test("legacy pairing endpoints remain rate-limited while Android uses automatic 
   assert.match(api, /\/api\/v1\/devices\/:id\/heartbeat/);
   assert.match(android, /\/api\/v1\/devices\/auto-register/);
   assert.match(android, /Automatic device registration/);
-  assert.match(android, /startForegroundService/);
+  assert.match(android, /startForegroundService/);\n  assert.match(android, /auth\\/v1\\/otp/);\n  assert.match(android, /auth\\/v1\\/verify/);\n  assert.doesNotMatch(android, /private lateinit var password/);
   assert.match(service, /setOngoing\(true\)/);
   assert.match(service, /Thread\.sleep\(60_000\)/);
   assert.match(manifest, /foregroundServiceType="dataSync"/);
