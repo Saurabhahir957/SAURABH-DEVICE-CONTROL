@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ZodError } from 'zod';
 import { db } from './db.js';
 export const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -29,3 +30,16 @@ export const errorHandler = (err, _req, res, _next) => {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
   console.error(err); res.status(500).json({ error: 'Internal server error' });
 };
+
+export const requireOwnerInstall = wrap(async (req, _res, next) => {
+  const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+  if (!token || token.length < 40 || token.length > 100) throw new HttpError(401, 'Owner installation is not enrolled');
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const { data, error } = await db.from('owner_installations').select('id,label')
+    .eq('token_hash', tokenHash).is('revoked_at', null).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new HttpError(401, 'Owner installation token is invalid or revoked');
+  req.ownerInstall = data;
+  await db.from('owner_installations').update({ last_used_at: new Date().toISOString() }).eq('id', data.id);
+  next();
+});
