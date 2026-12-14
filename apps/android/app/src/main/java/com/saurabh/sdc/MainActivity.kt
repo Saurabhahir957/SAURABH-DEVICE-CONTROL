@@ -60,7 +60,7 @@ class MainActivity : Activity() {
         root.addView(button("Sign in"){authenticate(false)})
         root.addView(button("Create account"){authenticate(true)})
         root.addView(label("Pair this device"))
-        pairingCode=field("Enter one-time code");root.addView(pairingCode)
+        pairingCode=field("Enter 10-digit pairing code");pairingCode.inputType=android.text.InputType.TYPE_CLASS_NUMBER;pairingCode.filters=arrayOf(android.text.InputFilter.LengthFilter(10));root.addView(pairingCode)
         root.addView(button("Pair this Android device"){claimPairing()})
         root.addView(label("Owner-controlled permissions"))
         root.addView(button("Request camera permission"){requestPermissions(arrayOf(Manifest.permission.CAMERA),410)})
@@ -102,7 +102,7 @@ class MainActivity : Activity() {
         else{prefs.edit().putString("access_token",token).putString("refresh_token",result.optString("refresh_token")).apply();"Signed in successfully. You can now pair this device."}
     }}
     private fun saveEmail(e:String){prefs.edit().putString("email",e).apply()}
-    private fun claimPairing(){val code=pairingCode.text.toString().trim();val token=prefs.getString("access_token",null);if(token==null){show("Sign in first.");return};if(code.length<16){show("Enter the full one-time pairing code.");return};background{
+    private fun claimPairing(){val code=pairingCode.text.toString().trim();val token=prefs.getString("access_token",null);if(token==null){show("Sign in first.");return};if(code.length!=10||!code.all{it.isDigit()}){show("Enter the 10-digit numeric pairing code.");return};background{
         val device=JSONObject().put("device_name",Build.MANUFACTURER+" "+Build.MODEL).put("platform","android").put("manufacturer",Build.MANUFACTURER).put("model",Build.MODEL).put("os_version",Build.VERSION.RELEASE).put("app_version","0.2.0")
         val body=JSONObject().put("code",code).put("device",device)
         val result=request("POST",prefs.getString("api_url","")+"/api/v1/pairing/claim",body,token,false)
