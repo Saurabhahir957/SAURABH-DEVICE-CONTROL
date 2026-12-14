@@ -38,6 +38,11 @@ class MainActivity : Activity() {
         prefs = EncryptedSharedPreferences.create(this,"sdc_secure",master,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+        prefs.edit()
+            .putString("supabase_url",prefs.getString("supabase_url",defaultSupabaseUrl))
+            .putString("anon_key",prefs.getString("anon_key",defaultPublishableKey))
+            .putString("api_url",prefs.getString("api_url",defaultApiUrl))
+            .apply()
         render()
     }
 
