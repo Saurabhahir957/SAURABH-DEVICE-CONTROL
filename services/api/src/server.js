@@ -119,7 +119,7 @@ app.post("/api/v1/pairing-codes", requireUser, async (req, res) => {
 });
 
 app.post("/api/v1/pairing/claim", rateLimit({ windowMs: 5 * 60_000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false }), requireUser, async (req, res) => {
-  const parsed = z.object({ code: z.string().regex(/^\\d{10}$/), device: deviceSchema }).safeParse(req.body);
+  const parsed = z.object({ code: z.string().regex(/^\d{10}$/), device: deviceSchema }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid pairing request." });
   const hash = createHash("sha256").update(parsed.data.code).digest("hex");
   const { data: consumed, error: consumeError } = await req.supabase.rpc("consume_sdc_pairing_code", { p_token_hash: hash });
