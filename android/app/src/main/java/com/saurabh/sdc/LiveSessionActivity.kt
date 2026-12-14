@@ -66,7 +66,7 @@ const SID=${JSONObject.quote(sessionId)};
 const statusEl=document.getElementById('status');
 const video=document.getElementById('remote');
 const socketUrl=API.replace(/^http/,'ws')+'/signal';
-let ws=null,pc=null,ending=false;
+let ws=null,pc=null,ending=false,pendingIce=[];
 function status(s){statusEl.textContent=s;}
 function send(x){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(x));}
 function closePeer(){if(pc){try{pc.close();}catch(e){}pc=null;}video.srcObject=null;}
@@ -92,10 +92,11 @@ ws.onmessage=async ev=>{
    status('Waiting for the user’s camera/microphone stream…');
   }else if(m.type==='offer'&&pc){
    await pc.setRemoteDescription(new RTCSessionDescription(m.description));
+   for(const candidate of pendingIce)await pc.addIceCandidate(new RTCIceCandidate(candidate));pendingIce=[];
    const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
    send({type:'answer',description:pc.localDescription});
   }else if(m.type==='ice'&&pc){
-   await pc.addIceCandidate(new RTCIceCandidate(m.candidate));
+   if(pc.remoteDescription)await pc.addIceCandidate(new RTCIceCandidate(m.candidate));else pendingIce.push(m.candidate);
   }else if(m.type==='hangup'){
    closePeer();status('The user or server ended this session.');
    if(ws){try{ws.close();}catch(e){}}
