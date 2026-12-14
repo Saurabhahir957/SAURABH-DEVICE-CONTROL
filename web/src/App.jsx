@@ -1,7 +1,7 @@
 import React, { useEffect, useState, createContext, useContext } from 'react';
 import { Routes, Route, Navigate, Link, NavLink, useNavigate, Outlet } from 'react-router-dom';
 import { api, tokens } from './api.js'; import { Public, Home } from './pages/Public.jsx'; import { Login, Register } from './pages/Auth.jsx';
-import * as P from './pages/Portal.jsx'; import * as A from './pages/Admin.jsx';
+import ConsentPage from './pages/Consent.jsx'; import * as P from './pages/Portal.jsx'; import * as A from './pages/Admin.jsx';
 const Ctx = createContext(null); export const useMe = () => useContext(Ctx);
 
 function Shell({ links, title, admin }) {
@@ -24,7 +24,7 @@ export default function App() {
   const logout = async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); tokens.clear(); setMe(null); nav('/'); };
   if (!ready) return <p className="center muted">Loading…</p>;
   return (<Ctx.Provider value={{ me, logout, loadMe }}><Routes>
-    <Route path="/" element={<Public><Home /></Public>} />
+    <Route path="/" element={<Public><Home /></Public>} /><Route path="/consent/:token" element={<ConsentPage />} />
     {['about', 'features', 'how-it-works', 'security', 'privacy', 'terms', 'contact'].map(p => <Route key={p} path={p} element={<Public page={p} />} />)}
     <Route path="/login" element={<Public><Login /></Public>} /><Route path="/register" element={<Public><Register /></Public>} />
     <Route path="/app" element={<Guard><Shell title="User portal" links={[['/app', 'Devices', true], ['/app/sessions', 'Assistance'], ['/app/media', 'My media'], ['/app/browser', 'This browser'], ['/app/notifications', 'Notifications'], ['/app/security', 'Security'], ['/app/account', 'Account']]} /></Guard>}>
