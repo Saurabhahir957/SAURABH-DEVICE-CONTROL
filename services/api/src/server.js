@@ -4,7 +4,7 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID, randomInt } from "node:crypto";
 
 const app = express();
 app.disable("x-powered-by");
@@ -107,7 +107,7 @@ app.post("/api/v1/devices", requireUser, async (req, res) => {
 });
 
 app.post("/api/v1/pairing-codes", requireUser, async (req, res) => {
-  const raw = randomBytes(18).toString("base64url");
+  const raw = String(randomInt(1_000_000_000, 10_000_000_000));
   const tokenHash = createHash("sha256").update(raw).digest("hex");
   const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
   const { error } = await req.supabase.from("device_pairing_codes").insert({
@@ -115,11 +115,11 @@ app.post("/api/v1/pairing-codes", requireUser, async (req, res) => {
   });
   if (error) return res.status(400).json({ error: "Could not create a pairing code." });
   await audit(req, "pairing_code.created", { expires_at: expiresAt });
-  res.status(201).json({ code: raw, expires_at: expiresAt, note: "Share only with the device you are pairing. One use, five-minute expiry." });
+  res.status(201).json({ code: raw, expires_at: expiresAt, note: "10-digit pairing code. Share only with the device you are pairing. One use, five-minute expiry. It does not grant data access." });
 });
 
-app.post("/api/v1/pairing/claim", requireUser, async (req, res) => {
-  const parsed = z.object({ code: z.string().min(16).max(100), device: deviceSchema }).safeParse(req.body);
+app.post("/api/v1/pairing/claim", rateLimit({ windowMs: 5 * 60_000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false }), requireUser, async (req, res) => {
+  const parsed = z.object({ code: z.string().regex(/^\\d{10}$/), device: deviceSchema }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid pairing request." });
   const hash = createHash("sha256").update(parsed.data.code).digest("hex");
   const { data: consumed, error: consumeError } = await req.supabase.rpc("consume_sdc_pairing_code", { p_token_hash: hash });
