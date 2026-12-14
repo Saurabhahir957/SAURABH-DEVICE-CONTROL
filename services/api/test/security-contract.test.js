@@ -53,7 +53,10 @@ test("legacy pairing endpoints remain rate-limited while Android uses automatic 
   assert.doesNotMatch(android, /private lateinit var password/);
   assert.match(service, /setOngoing\(true\)/);
   assert.match(service, /Thread\.sleep\(60_000\)/);
-  assert.match(service, /grant_type=refresh_token/);\n  assert.match(service, /checkPendingSessions/);\n  assert.match(service, /review_requests/);\n  assert.match(android, /POST_NOTIFICATIONS/);
+  assert.match(service, /grant_type=refresh_token/);
+  assert.match(service, /checkPendingSessions/);
+  assert.match(service, /review_requests/);
+  assert.match(android, /POST_NOTIFICATIONS/);
   assert.match(manifest, /foregroundServiceType="dataSync"/);
   assert.doesNotMatch(android, /claimPairing|10-digit pairing code/);
 });
