@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.net.HttpURLConnection
@@ -27,13 +26,12 @@ class CompanionService : Service() {
         }
         val openApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification: Notification = NotificationCompat.Builder(this, channelId)
+        val notification: Notification = Notification.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
             .setContentTitle("SDC Companion is active")
             .setContentText("This phone is connected to your SDC account. Tap to manage permissions.")
             .setContentIntent(openApp)
             .setOngoing(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build()
         startForeground(2026, notification)
     }
