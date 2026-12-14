@@ -16,7 +16,7 @@ create table devices (
   user_id uuid not null references profiles(id) on delete cascade,
   name text not null, manufacturer text, model text, os_version text, app_version text,
   screen text, battery_pct int, storage_free_mb bigint,
-  approved boolean not null default true,
+  approved boolean not null default false,
   last_seen_at timestamptz, revoked_at timestamptz,
   created_at timestamptz not null default now()
 );
@@ -98,19 +98,33 @@ create table security_events (
   metadata jsonb not null default '{}', created_at timestamptz not null default now()
 );
 
--- helpers
-create or replace function is_admin() returns boolean language sql stable security definer set search_path = public as
-$$ select exists (select 1 from admin_roles where user_id = auth.uid()) $$;
-create or replace function expire_sessions() returns void language sql security definer set search_path = public as
-$$ update assistance_sessions set status='expired', ended_at=now()
+-- Admin lookup is SECURITY DEFINER only because admin_roles intentionally has no client policy.
+-- Restrict invocation to authenticated sessions; use an empty search_path and qualified names.
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from public.admin_roles where user_id = (select auth.uid())) $$;
+revoke all on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated, service_role;
+
+create or replace function public.expire_sessions()
+returns void language sql security definer set search_path = ''
+as $$ update public.assistance_sessions set status='expired', ended_at=now()
    where status in ('requested','approved','active') and expires_at < now() $$;
-revoke all on function expire_sessions() from public, anon, authenticated;
+revoke all on function public.expire_sessions() from public, anon, authenticated;
+grant execute on function public.expire_sessions() to service_role;
 
-create or replace function handle_new_user() returns trigger language plpgsql security definer set search_path = public as
-$$ begin insert into profiles(id,email) values (new.id,new.email); return new; end $$;
-create trigger on_auth_user_created after insert on auth.users for each row execute function handle_new_user();
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = ''
+as $$ begin insert into public.profiles(id,email) values (new.id,new.email); return new; end $$;
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
 
--- RLS: deny by default; no insert/update policies for clients (server uses service role). admin_roles has no client policy at all.
+-- The pre-existing platform helper was accidentally executable through the public Data API.
+-- Event triggers still invoke it; clients must not be able to call it as an RPC.
+revoke all on function public.rls_auto_enable() from public, anon, authenticated;
+
+-- RLS: deny by default; no insert/update policies for clients (server uses service role).
 alter table profiles enable row level security;            alter table admin_roles enable row level security;
 alter table devices enable row level security;             alter table device_pairings enable row level security;
 alter table device_permissions enable row level security;  alter table media_files enable row level security;
@@ -118,20 +132,18 @@ alter table media_sync_jobs enable row level security;     alter table assistanc
 alter table session_approvals enable row level security;   alter table notifications enable row level security;
 alter table activity_logs enable row level security;       alter table security_events enable row level security;
 
-create policy own_profile on profiles for select using (id = auth.uid() or is_admin());
-create policy own_devices on devices for select using (user_id = auth.uid() or is_admin());
+create policy own_profile on profiles for select using (id = auth.uid() or public.is_admin());
+create policy own_devices on devices for select using (user_id = auth.uid() or public.is_admin());
 create policy own_pairings on device_pairings for select using (user_id = auth.uid());
-create policy own_perms on device_permissions for select using (exists (select 1 from devices d where d.id = device_id and (d.user_id = auth.uid() or is_admin())));
--- admins only ever see media the user has synced (authorized)
-create policy own_media on media_files for select using (user_id = auth.uid() or (is_admin() and status = 'synced'));
+create policy own_perms on device_permissions for select using (exists (select 1 from public.devices d where d.id = device_id and (d.user_id = auth.uid() or public.is_admin())));
+create policy own_media on media_files for select using (user_id = auth.uid() or (public.is_admin() and status = 'synced'));
 create policy delete_own_media on media_files for delete using (user_id = auth.uid());
-create policy own_jobs on media_sync_jobs for select using (user_id = auth.uid() or is_admin());
-create policy own_sessions on assistance_sessions for select using (user_id = auth.uid() or admin_id = auth.uid() or is_admin());
-create policy own_approvals on session_approvals for select using (user_id = auth.uid() or is_admin());
+create policy own_jobs on media_sync_jobs for select using (user_id = auth.uid() or public.is_admin());
+create policy own_sessions on assistance_sessions for select using (user_id = auth.uid() or admin_id = auth.uid() or public.is_admin());
+create policy own_approvals on session_approvals for select using (user_id = auth.uid() or public.is_admin());
 create policy own_notifs on notifications for select using (user_id = auth.uid());
-create policy own_logs on activity_logs for select using (actor_id = auth.uid() or is_admin());
-create policy admin_sec on security_events for select using (is_admin() or user_id = auth.uid());
+create policy own_logs on activity_logs for select using (actor_id = auth.uid() or public.is_admin());
+create policy admin_sec on security_events for select using (public.is_admin() or user_id = auth.uid());
 
--- private storage bucket
 insert into storage.buckets (id, name, public) values ('media','media',false) on conflict (id) do nothing;
 -- No storage.objects policies: all access goes through server-issued signed URLs.
