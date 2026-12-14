@@ -28,7 +28,7 @@ test("public user portal has no user authentication and explains the companion c
   assert.doesNotMatch(home, /type="password"|id="loginForm"/);
   assert.match(portal, /Device permission setup/);
   assert.match(portal, /No user account, signup, password, email or OTP is required/);
-  assert.match(portal, /consent=complete/);
+  assert.match(portal, /get\("consent"\)==="complete"/);
   assert.doesNotMatch(portal, /sendOtpBtn|verifyOtpBtn|type="password"/);
   assert.match(adminJs, /sdc-admin-consent-devices/);
 });
