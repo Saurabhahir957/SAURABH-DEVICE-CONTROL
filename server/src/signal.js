@@ -45,6 +45,16 @@ async function finishSession(sessionId, role) {
   }).eq('id', sessionId).eq('status', 'active');
 }
 
+export function endSignalSession(sessionId) {
+  const room = rooms.get(sessionId);
+  if (!room) return;
+  for (const ws of room.values()) {
+    send(ws, { type: 'hangup' });
+    try { ws.close(1000, 'Session ended'); } catch {}
+  }
+  rooms.delete(sessionId);
+}
+
 export function attachSignal(server) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   server.on('upgrade', (request, socket, head) => {
@@ -70,6 +80,22 @@ export function attachSignal(server) {
         if (previous && previous !== ws) previous.close(4001, 'Replaced by a newer session connection');
         room.set(identity.role, ws);
         send(ws, { type: 'ready', iceServers });
+        const timer = setInterval(async () => {
+          try {
+            const current = new Date().toISOString();
+            const { data: live } = await db.from('browser_sessions').select('status,expires_at,consent_id')
+              .eq('id', identity.session_id).maybeSingle();
+            const { data: consent } = await db.from('browser_consents').select('status,allowed_until')
+              .eq('id', identity.consent_id).maybeSingle();
+            if (!live || live.status !== 'active' || new Date(live.expires_at).getTime() <= Date.now() ||
+                !consent || consent.status !== 'active' || new Date(consent.allowed_until).getTime() <= Date.now()) {
+              endSignalSession(identity.session_id);
+              clearInterval(timer);
+            }
+          } catch { endSignalSession(identity.session_id); clearInterval(timer); }
+        }, 5000);
+        timer.unref?.();
+        ws.once('close', () => clearInterval(timer));
         return;
       }
 
