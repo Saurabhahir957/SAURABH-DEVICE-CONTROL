@@ -67,8 +67,6 @@ export default function Consent() {
     if (!id || !token) return;
     load().catch(e => { setError(e.message); clearLocal(); });
     refreshSessions().catch(e => setError(e.message));
-    const consentTimer = window.setInterval(() => load().catch(() => { setError('This consent window has expired or been revoked.'); clearLocal(); }), 5000);
-    return () => window.clearInterval(consentTimer);
   }, []);
   useEffect(() => {
     if (!consent?.allowed_until) return;
@@ -78,6 +76,11 @@ export default function Consent() {
   useEffect(() => {
     if (!id || !token) return;
     const timer = window.setInterval(() => refreshSessions().catch(e => setError(e.message)), 2500);
+    return () => window.clearInterval(timer);
+  }, [id, token]);
+  useEffect(() => {
+    if (!id || !token) return;
+    const timer = window.setInterval(() => load().catch(() => { setError('This consent window has expired or been revoked.'); clearLocal(); }), 5000);
     return () => window.clearInterval(timer);
   }, [id, token]);
   useEffect(() => {
