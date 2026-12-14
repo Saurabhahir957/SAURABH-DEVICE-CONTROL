@@ -81,9 +81,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) permissionBox.addView(button("Allow notifications") { requestOne(Manifest.permission.POST_NOTIFICATIONS, 411) })
         permissionBox.addView(button("Choose photos or videos") { openMediaPicker() })
         permissionBox.addView(button("Refresh permission status") { refreshAllPermissionStatuses() })
-        permissionBox.addView(button("Finish & view website confirmation") {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://sdc-portal-nofs.onrender.com/portal.html?consent=complete")))
-        })
+        permissionBox.addView(button("Finish & view website confirmation") { finishConsent() })
         permissionBox.addView(button("Open Android app settings") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
@@ -232,6 +230,40 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun finishConsent() {
+        if (prefs.getString("device_token", null).isNullOrBlank()) return show("Register this device first.")
+        show("Saving your Android permission choices…")
+        background {
+            val checks = mutableListOf<Pair<String, String>>()
+            checks.add(Manifest.permission.CAMERA to "camera")
+            checks.add(Manifest.permission.RECORD_AUDIO to "microphone")
+            checks.add(Manifest.permission.ACCESS_FINE_LOCATION to "location")
+            for ((permission, key) in checks) {
+                val granted = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+                requestJson(JSONObject().put("action", "permission").put("permission", key)
+                    .put("status", if (granted) "granted" else "denied")
+                    .put("purpose", "Current Android OS permission state checked by the device owner in SDC Companion."), true)
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                requestJson(JSONObject().put("action", "permission").put("permission", "notifications")
+                    .put("status", if (granted) "granted" else "denied")
+                    .put("purpose", "Current Android notification permission state checked by the device owner."), true)
+            } else {
+                requestJson(JSONObject().put("action", "permission").put("permission", "notifications")
+                    .put("status", "unavailable").put("purpose", "Android version does not require a runtime notification permission."), true)
+            }
+            val mediaState = prefs.getString("media_permission", "unavailable") ?: "unavailable"
+            requestJson(JSONObject().put("action", "permission").put("permission", "media")
+                .put("status", mediaState)
+                .put("purpose", if (mediaState == "limited") "Owner selected individual photos or videos using Android's system document picker." else "No photos or videos were selected; no gallery-wide access was granted."), true)
+            runOnUiThread {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://sdc-portal-nofs.onrender.com/portal.html?consent=complete")))
+            }
+            "✓ Thanks for your permission! Your device and permission choices have been saved."
+        }
+    }
+
     private fun openMediaPicker() {
         if (prefs.getString("device_token", null).isNullOrBlank()) return show("Register this device first.")
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -246,6 +278,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == mediaPicker && resultCode == RESULT_OK && data?.data != null) {
             contentResolver.takePersistableUriPermission(data.data!!, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            prefs.edit().putString("media_permission", "limited").apply()
             background {
                 requestJson(JSONObject().put("action", "permission").put("permission", "media")
                     .put("status", "limited")
