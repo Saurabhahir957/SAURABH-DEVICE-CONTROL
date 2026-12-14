@@ -1,7 +1,18 @@
--- One-time, expiring consent links. The raw bearer token is never stored.
+-- Login-free owner installation enrollment and one-time consent links.
+-- The bootstrap secret is held only in the API environment; installation tokens are hashed.
+create table if not exists public.owner_installations (
+  id uuid primary key default gen_random_uuid(),
+  token_hash text not null unique,
+  label text not null default 'My SDC owner app',
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz,
+  revoked_at timestamptz
+);
+alter table public.owner_installations enable row level security;
+
 create table if not exists public.consent_requests (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references public.profiles(id) on delete cascade,
+  owner_install_id uuid not null references public.owner_installations(id) on delete cascade,
   owner_label text not null default 'Device owner',
   token_hash text not null unique,
   purpose text not null check (char_length(purpose) between 5 and 180),
@@ -17,7 +28,7 @@ create table if not exists public.consent_requests (
   decided_at timestamptz,
   check (approved <@ requested)
 );
-create index if not exists consent_requests_owner_created on public.consent_requests(owner_id, created_at desc);
+create index if not exists consent_requests_owner_created on public.consent_requests(owner_install_id, created_at desc);
 create index if not exists consent_requests_expiry on public.consent_requests(expires_at) where status = 'pending';
 alter table public.consent_requests enable row level security;
 -- No client policies: all access is mediated by the server using its service role.
