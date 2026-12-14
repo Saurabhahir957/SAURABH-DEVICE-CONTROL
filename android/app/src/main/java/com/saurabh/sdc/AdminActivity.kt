@@ -212,10 +212,7 @@ private fun DeviceDetails(
     onRefresh: () -> Unit,
     onApprove: (String) -> Unit,
     onRequest: (String, String) -> Unit,
-    onOpenMedia: (String) -> Unit,
-    onRequestSession: (String, String) -> Unit,
-    onEndSession: (String, String) -> Unit,
-    onJoinSession: (String) -> Unit
+    onOpenMedia: (String) -> Unit
 ) {
     val id = d.optString("id")
     Text(d.optString("name", "Device"), style = MaterialTheme.typography.headlineSmall)
