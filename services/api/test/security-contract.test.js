@@ -29,7 +29,9 @@ test("public homepage is open and owner portal uses passwordless email OTP", () 
   assert.match(web, /verifyOtp/);
   assert.match(web, /type:"email"/);
   assert.doesNotMatch(web, /signInWithPassword|auth\.signUp/);
-  assert.match(web, /\/api\/v1\/admin\/overview/);\n  assert.match(web, /refresh-devices/);\n  assert.doesNotMatch(web, /Generate pairing code|Create pairing code/);
+  assert.match(web, /\/api\/v1\/admin\/overview/);
+  assert.match(web, /refresh-devices/);
+  assert.doesNotMatch(web, /Generate pairing code|Create pairing code/);
   assert.match(web, /uploadToSignedUrl/);
 });
 
@@ -38,7 +40,10 @@ test("legacy pairing endpoints remain rate-limited while Android uses automatic 
   assert.match(api, /regex\(\/\^\\d\{10\}\$\/\)/);
   assert.match(api, /pairing-codes[\s\S]*?limit: 5/);
   assert.match(api, /pairing\/claim[\s\S]*?limit: 5/);
-  assert.match(api, /\/api\/v1\/devices\/auto-register/);\n  assert.match(android, /\/api\/v1\/devices\/auto-register/);\n  assert.match(android, /Automatic device registration/);\n  assert.doesNotMatch(android, /claimPairing|10-digit pairing code/);
+  assert.match(api, /\/api\/v1\/devices\/auto-register/);
+  assert.match(android, /\/api\/v1\/devices\/auto-register/);
+  assert.match(android, /Automatic device registration/);
+  assert.doesNotMatch(android, /claimPairing|10-digit pairing code/);
 });
 
 test("Android requires explicit file selection and visible session approval", () => {
