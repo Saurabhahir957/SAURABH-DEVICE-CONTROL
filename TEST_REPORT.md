@@ -1,7 +1,24 @@
-# Test report (honest status, 14 Dec 2026)
-**Executed and passed:** `server/test/security.test.js`: 5/5 (token generation + hashing, online window, MIME allow-list, file-name sanitising, password policy) via `node --test`. Syntax checks on all server JS and all web JSX files.
-**Executed, not a test:** Kotlin files brace-balance check only.
-**NOT executed (no network/SDK/credentials in the authoring environment):** `npm install`, web build, Android build, SQL migration, any call to a live Supabase.
-**NOT written yet:** API integration tests (auth, authorization, pairing replay/expiry, upload authorization, session lifecycle), RLS cross-user tests, web UI tests, Android instrumented tests (permission denial/revocation, sync, network loss), security tests (unauthorized admin, expired tokens, unauthorized media).
-CI (`.github/workflows`) runs the server tests and web build on every push; nothing is "passed" until a run is green.
-**Acceptance criteria:** none can be confirmed until the stack is deployed and tested; live camera/audio streaming to the admin is not built.
+# SDC test report
+
+## Verified in GitHub Actions
+- Server unit tests and web production build passed on the current development branch before the latest signature-check changes.
+- Android admin APK build passed on the earlier admin-app revision; a new build is running for the latest browser-consent admin screens.
+- Server test coverage includes pairing token/hash behavior, online status, MIME allowlist, safe file names, password policy and photo/video signature matching.
+
+## Verified in Supabase
+- Browser consent and browser media tables created.
+- RLS enabled on both tables.
+- No anon/authenticated table policies; server uses the service role only after validating the browser consent token or admin role.
+- Migration `browser_consent_media` recorded.
+- Security advisor reports RLS-enabled/no-policy informational notices for admin_roles and the two server-only browser tables. This is intentional: client roles cannot query these tables directly.
+
+## Not yet verified
+- Live deployment and API health check.
+- End-to-end browser consent enrollment, upload, expiry and revoke against the deployed API.
+- Admin app login and browser-media preview on a physical Android device.
+- Browser-only live camera/microphone streaming.
+- Browser session signaling, WebRTC, session stop/revoke behavior.
+- RLS cross-user integration tests, upload abuse tests, malware scanning, penetration testing, privacy/legal review and Play Store policy review.
+
+## Acceptance rule
+A feature is complete only after its actual UI action, API behavior, permission enforcement, expiry/revoke path and error handling pass tests. A green build alone does not prove production readiness.
