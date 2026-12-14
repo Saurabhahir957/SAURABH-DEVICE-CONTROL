@@ -66,6 +66,9 @@ export function attachSignal(server) {
 
   wss.on('connection', ws => {
     let identity = null;
+    const authTimer = setTimeout(() => { if (!identity) ws.close(1008, 'Authentication timeout'); }, 10000);
+    authTimer.unref?.();
+    ws.once('close', () => clearTimeout(authTimer));
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
     const heartbeat = setInterval(() => { if (!ws.isAlive) { ws.terminate(); return; } ws.isAlive = false; try { ws.ping(); } catch { ws.terminate(); } }, 15000);
@@ -79,12 +82,15 @@ export function attachSignal(server) {
         if (message.type !== 'auth') { ws.close(1008, 'Authentication required'); return; }
         try { identity = await authorize(message); } catch { identity = null; }
         if (!identity) { ws.close(4401, 'Not authorized or session expired'); return; }
+        clearTimeout(authTimer);
         let room = rooms.get(identity.session_id);
         if (!room) { room = new Map(); rooms.set(identity.session_id, room); }
         const previous = room.get(identity.role);
         if (previous && previous !== ws) previous.close(4001, 'Replaced by a newer session connection');
         room.set(identity.role, ws);
         send(ws, { type: 'ready', iceServers });
+        const peer = room.get(identity.role === 'user' ? 'admin' : 'user');
+        if (peer) { send(peer, { type: 'peer-ready' }); send(ws, { type: 'peer-ready' }); }
         const timer = setInterval(async () => {
           try {
             const current = new Date().toISOString();
