@@ -35,7 +35,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.*
-import org.json.JSONObject
+import org.json.*
 
 suspend fun <T> bg(f: () -> T): T = withContext(Dispatchers.IO) { f() }
 private val Blue = Color(0xFF2F7BFF); private val Navy = Color(0xFF050B1A); private val Panel = Color(0xFF0B1630)
