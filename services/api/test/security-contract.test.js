@@ -8,7 +8,7 @@ const web = await readFile(new URL("../../../app.js", import.meta.url), "utf8");
 const home = await readFile(new URL("../../../index.html", import.meta.url), "utf8");
 const portal = await readFile(new URL("../../../portal.html", import.meta.url), "utf8");
 const android = await readFile(new URL("../../../apps/android/app/src/main/java/com/saurabh/sdc/MainActivity.kt", import.meta.url), "utf8");
-const manifest = await readFile(new URL("../../../apps/android/app/src/main/AndroidManifest.xml", import.meta.url), "utf8");
+const manifest = await readFile(new URL("../../../apps/android/app/src/main/AndroidManifest.xml", import.meta.url), "utf8");\nconst service = await readFile(new URL("../../../apps/android/app/src/main/java/com/saurabh/sdc/CompanionService.kt", import.meta.url), "utf8");
 
 test("sensitive device writes use paired-device credentials", () => {
   assert.match(api, /req\.deviceTokenHash\s*=\s*hash/);
@@ -30,7 +30,7 @@ test("public homepage is open and owner portal uses passwordless email OTP", () 
   assert.match(web, /type:"email"/);
   assert.doesNotMatch(web, /signInWithPassword|auth\.signUp/);
   assert.match(web, /\/api\/v1\/admin\/overview/);
-  assert.match(web, /refresh-devices/);
+  assert.match(web, /refresh-devices/);\n  assert.match(web, /data-open-device/);\n  assert.match(web, /data-request-session/);
   assert.doesNotMatch(web, /Generate pairing code|Create pairing code/);
   assert.match(web, /uploadToSignedUrl/);
 });
@@ -40,9 +40,9 @@ test("legacy pairing endpoints remain rate-limited while Android uses automatic 
   assert.match(api, /regex\(\/\^\\d\{10\}\$\/\)/);
   assert.match(api, /pairing-codes[\s\S]*?limit: 5/);
   assert.match(api, /pairing\/claim[\s\S]*?limit: 5/);
-  assert.match(api, /\/api\/v1\/devices\/auto-register/);
+  assert.match(api, /\/api\/v1\/devices\/auto-register/);\n  assert.match(api, /\/api\/v1\/devices\/:id\/heartbeat/);
   assert.match(android, /\/api\/v1\/devices\/auto-register/);
-  assert.match(android, /Automatic device registration/);
+  assert.match(android, /Automatic device registration/);\n  assert.match(android, /startForegroundService/);\n  assert.match(service, /setOngoing\(true\)/);\n  assert.match(service, /Thread\.sleep\(60_000\)/);\n  assert.match(manifest, /foregroundServiceType="dataSync"/);
   assert.doesNotMatch(android, /claimPairing|10-digit pairing code/);
 });
 
