@@ -15,14 +15,8 @@
     <div><p class="eyebrow">SAURABH DEVICE CONTROL</p><h1>Private Admin Panel</h1><p class="muted">Restricted administrator access</p></div>
   </header>
   <section id="login" class="admin-card hidden">
-    <h2>Administrator sign in</h2>
-    <p class="muted">Only an account already assigned the administrator role can enter this panel. Public registration is disabled.</p>
-    <form id="loginForm">
-      <label>Email<input id="email" type="email" autocomplete="username" required placeholder="Administrator email"></label>
-      <label>Password<input id="password" type="password" autocomplete="current-password" required placeholder="Password"></label>
-      <button id="loginButton" class="button primary" type="submit">Sign in securely</button>
-    </form>
-    <button id="resetButton" class="text-button" type="button">Forgot admin password?</button>
+    <h2>Admin session unavailable</h2>
+    <p class="muted">This private panel only opens when an existing authorized administrator session is present. No sign-in form is provided here.</p>
     <p id="status" class="form-message" role="status"></p>
   </section>
   <section id="loading" class="admin-card hidden"><p class="muted">Verifying admin access and loading protected data…</p></section>
@@ -35,7 +29,7 @@
   </section>
   <footer>PRIVATE ADMIN AREA · ACCESS CHECKED BY THE SDC API</footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>#login form,#login button{display:none!important}</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="admin.js"></script>
 </body>
 </html>
