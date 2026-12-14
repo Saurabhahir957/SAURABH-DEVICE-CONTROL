@@ -42,6 +42,7 @@ r.post('/browser-consents/:id/sessions', wrap(async (req, res) => {
   const { data, error } = await db.from('browser_sessions').insert({
     consent_id: c.id, admin_id: req.user.id, kind, status: 'requested', expires_at: expires
   }).select().single();
+  if (error?.code === '23505') throw new HttpError(409, 'A browser assistance session is already pending or active');
   if (error) throw error;
   await audit(req, 'admin.browser_session_requested', { kind });
   res.status(201).json(data);
