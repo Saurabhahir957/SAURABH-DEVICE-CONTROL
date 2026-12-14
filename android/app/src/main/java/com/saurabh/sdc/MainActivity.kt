@@ -69,7 +69,7 @@ suspend fun beat(c: Context) {
     var email by remember { mutableStateOf("") }; var pw by remember { mutableStateOf("") }; var err by remember { mutableStateOf("") }; var msg by remember { mutableStateOf("") }
     var reg by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope()
     Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Spacer(Modifier.height(40.dp)); Text("SDC Companion", style = MaterialTheme.typography.headlineMedium); Text(if (reg) "Create account" else "Log in")
+        Spacer(Modifier.height(40.dp)); Text("SAURABH DEVICE CONTROL", style = MaterialTheme.typography.headlineMedium); Text(if (reg) "Create account" else "Log in")
         OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(pw, { pw = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         if (reg) Text("10+ characters with upper case, lower case and a number. Creating an account gives no one access to this phone.", style = MaterialTheme.typography.bodySmall)
@@ -120,10 +120,69 @@ suspend fun beat(c: Context) {
         onRelease = { ProcessCameraProvider.getInstance(act).get().unbindAll() })
 }
 @Composable fun Tabs() {
-    var tab by rememberSaveable { mutableIntStateOf(0) }; val names = listOf("Home", "Permissions", "Media", "Sessions", "Settings")
-    Scaffold(containerColor = Navy, bottomBar = { NavigationBar(containerColor = Panel) { names.forEachIndexed { i, n -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {}, label = { Text(n, maxLines = 1) }, alwaysShowLabel = true) } } }) { pad ->
-        Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) { when (tab) { 0 -> Home(); 1 -> PermissionsScreen(); 2 -> MediaScreen(); 3 -> SessionsScreen(); else -> SettingsScreen() } }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val names = listOf("Home", "Create Link", "Requests")
+    Scaffold(containerColor = Navy, bottomBar = { NavigationBar(containerColor = Panel) {
+        names.forEachIndexed { i, n -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {}, label = { Text(n, maxLines = 1) }, alwaysShowLabel = true) }
+    } }) { pad ->
+        Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
+            when (tab) { 0 -> OwnerHome(); 1 -> ConsentScreen(); else -> ConsentHistoryScreen() }
+        }
     }
+}
+@Composable fun OwnerHome() {
+    Text("Owner dashboard", style = MaterialTheme.typography.headlineSmall)
+    Box2 { Text("Create a temporary consent link and share it with the person who owns the other device.")
+        Text("They can review each requested capability, approve only selected items, or decline. No access starts automatically.", style = MaterialTheme.typography.bodySmall) }
+    Box2 { Text("Privacy safeguards", style = MaterialTheme.typography.titleMedium)
+        Text("• Links expire after 15 minutes and can be answered once.\n• Maximum approved duration is 30 minutes.\n• Camera and microphone require a separate visible browser action and browser permission.\n• Files are only shared when the recipient chooses them.") }
+}
+@Composable fun ConsentScreen() {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var purpose by remember { mutableStateOf("Temporary support session requested by the device owner") }
+    var duration by remember { mutableIntStateOf(10) }
+    val options = listOf("location_once" to "One-time location", "selected_media" to "Recipient-selected files", "camera_live" to "Live camera (visible only)", "microphone_live" to "Live microphone (visible only)")
+    var selected by remember { mutableStateOf(setOf("location_once")) }
+    var link by remember { mutableStateOf("") }; var err by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
+    Text("Create consent link", style = MaterialTheme.typography.headlineSmall)
+    OutlinedTextField(value = purpose, onValueChange = { purpose = it.take(180) }, label = { Text("Purpose") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+    Text("Permissions to request", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+    options.forEach { (key, label) -> Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = key in selected, onCheckedChange = { yes -> selected = if (yes) selected + key else selected - key })
+        Text(label)
+    } }
+    Text("Maximum duration", style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(1,5,10,15,30).forEach { m -> FilterChip(selected = duration == m, onClick = { duration = m }, label = { Text("$m min") }) }
+    }
+    Err(err)
+    Button(enabled = !busy && purpose.trim().length >= 5 && selected.isNotEmpty(), onClick = {
+        busy = true; err = ""; link = ""
+        scope.launch { try {
+            val result = bg { Api.createConsent(purpose.trim(), selected.toList(), duration) }
+            link = result.optString("url")
+            if (link.isBlank()) link = BuildConfig.WEB_URL + "/#/consent/" + result.getString("token")
+        } catch (e: Exception) { err = e.message ?: "Could not create link" } finally { busy = false } }
+    }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Creating…" else "Create link") }
+    if (link.isNotBlank()) Box2 {
+        Text("Consent link created", style = MaterialTheme.typography.titleMedium)
+        Text(link, style = MaterialTheme.typography.bodySmall)
+        Button(onClick = { val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link); ctx.startActivity(Intent.createChooser(i, "Share consent link")) }) { Text("Share link") }
+    }
+}
+@Composable fun ConsentHistoryScreen() {
+    var rows by remember { mutableStateOf<JSONArray?>(null) }; var err by remember { mutableStateOf("") }; var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tick) { try { rows = bg { Api.myConsents() }; err = "" } catch (e: Exception) { err = e.message ?: "Could not load requests" } }
+    Text("Recent consent requests", style = MaterialTheme.typography.headlineSmall); Err(err)
+    if (rows == null) Text("Loading…") else if (rows!!.length() == 0) Text("No requests created yet.")
+    else for (i in 0 until rows!!.length()) {
+        val item = rows!!.getJSONObject(i)
+        Box2 { Text(item.optString("purpose"), style = MaterialTheme.typography.titleMedium)
+            Text("Status: " + item.optString("status"))
+            Text("Requested: " + item.optJSONArray("requested")?.let { a -> (0 until a.length()).joinToString { a.getString(it) } })
+            Text("Expires: " + item.optString("expires_at"), style = MaterialTheme.typography.bodySmall) }
+    }
+    TextButton(onClick = { tick++ }) { Text("Refresh") }
 }
 @Composable fun Home() {
     val ctx = LocalContext.current; Ui.tick
