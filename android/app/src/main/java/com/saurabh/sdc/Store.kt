@@ -12,6 +12,7 @@ object Store {
     }
     private fun s(k: String) = p.getString(k, null)
     private fun put(k: String, v: String?) = p.edit().apply { if (v == null) remove(k) else putString(k, v) }.apply()
+    var ownerToken: String? get() = s("owner_token"); set(v) = put("owner_token", v)
     var access: String? get() = s("at"); set(v) = put("at", v)
     var refresh: String? get() = s("rt"); set(v) = put("rt", v)
     var deviceId: String? get() = s("dev"); set(v) = put("dev", v)
