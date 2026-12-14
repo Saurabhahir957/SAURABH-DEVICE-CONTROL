@@ -9,9 +9,11 @@ const home = await readFile(new URL("../../../index.html", import.meta.url), "ut
 const portal = await readFile(new URL("../../../portal.html", import.meta.url), "utf8");
 const android = await readFile(new URL("../../../apps/android/app/src/main/java/com/saurabh/sdc/MainActivity.kt", import.meta.url), "utf8");
 const manifest = await readFile(new URL("../../../apps/android/app/src/main/AndroidManifest.xml", import.meta.url), "utf8");
-const service = await readFile(new URL("../../../apps/android/app/src/main/java/com/saurabh/sdc/CompanionService.kt", import.meta.url), "utf8");
+const consentFn = await readFile(new URL("../../../supabase/functions/sdc-consent/index.ts", import.meta.url), "utf8");
+const adminFn = await readFile(new URL("../../../supabase/functions/sdc-admin-consent-devices/index.ts", import.meta.url), "utf8");
+const adminJs = await readFile(new URL("../../../admin.js", import.meta.url), "utf8");
 
-test("sensitive device writes use paired-device credentials", () => {
+test("legacy authenticated API device writes remain owner and device credential protected", () => {
   assert.match(api, /req\.deviceTokenHash\s*=\s*hash/);
   assert.match(api, /rpc\("set_sdc_device_permission"/);
   assert.match(api, /rpc\("decide_sdc_session"/);
@@ -21,51 +23,39 @@ test("sensitive device writes use paired-device credentials", () => {
   assert.match(rls, /s\.device_id=p_device_id/);
 });
 
-test("public homepage is open and owner portal uses passwordless email OTP", () => {
+test("public user portal has no user authentication and explains the companion consent flow", () => {
   assert.match(home, /href="\/portal\.html"/);
   assert.doesNotMatch(home, /type="password"|id="loginForm"/);
-  assert.match(portal, /id="sendOtpBtn"/);
-  assert.doesNotMatch(portal, /id="password"|id="signInBtn"|id="signUpBtn"/);
-  assert.match(web, /signInWithOtp/);
-  assert.match(web, /verifyOtp/);
-  assert.match(web, /type:"email"/);
-  assert.doesNotMatch(web, /signInWithPassword|auth\.signUp/);
-  assert.match(web, /\/api\/v1\/admin\/overview/);
-  assert.match(web, /refresh-devices/);
-  assert.match(web, /data-open-device/);
-  assert.match(web, /data-request-session/);
-  assert.doesNotMatch(web, /Generate pairing code|Create pairing code/);
-  assert.match(web, /uploadToSignedUrl/);
+  assert.match(portal, /Device permission setup/);
+  assert.match(portal, /No user account, signup, password, email or OTP is required/);
+  assert.match(portal, /consent=complete/);
+  assert.doesNotMatch(portal, /sendOtpBtn|verifyOtpBtn|type="password"/);
+  assert.match(adminJs, /sdc-admin-consent-devices/);
 });
 
-test("legacy pairing endpoints remain rate-limited while Android uses automatic registration", () => {
-  assert.match(api, /randomInt\(1_000_000_000,\s*10_000_000_000\)/);
-  assert.match(api, /regex\(\/\^\\d\{10\}\$\/\)/);
-  assert.match(api, /pairing-codes[\s\S]*?limit: 5/);
-  assert.match(api, /pairing\/claim[\s\S]*?limit: 5/);
-  assert.match(api, /\/api\/v1\/devices\/auto-register/);
-  assert.match(api, /\/api\/v1\/devices\/:id\/heartbeat/);
-  assert.match(android, /\/api\/v1\/devices\/auto-register/);
-  assert.match(android, /Automatic device registration/);
-  assert.match(android, /startForegroundService/);
-  assert.match(android, /auth\/v1\/otp/);
-  assert.match(android, /auth\/v1\/verify/);
-  assert.doesNotMatch(android, /private lateinit var password/);
-  assert.match(service, /setOngoing\(true\)/);
-  assert.match(service, /Thread\.sleep\(60_000\)/);
-  assert.match(service, /grant_type=refresh_token/);
-  assert.match(service, /checkPendingSessions/);
-  assert.match(service, /review_requests/);
-  assert.match(android, /POST_NOTIFICATIONS/);
-  assert.match(manifest, /foregroundServiceType="dataSync"/);
-  assert.doesNotMatch(android, /claimPairing|10-digit pairing code/);
+test("anonymous registration requires explicit consent and uses a device-bound secret", () => {
+  assert.match(consentFn, /consent_confirmed!==true/);
+  assert.match(consentFn, /crypto\.getRandomValues/);
+  assert.match(consentFn, /SHA-256/);
+  assert.match(consentFn, /x-sdc-device-token/);
+  assert.match(consentFn, /sdc_consent_device_permissions/);
+  assert.match(adminFn, /auth\.getUser/);
+  assert.match(adminFn, /profile\?\.role!=="admin"/);
+  assert.match(adminFn, /sdc_consent_devices/);
+  assert.match(android, /functions\/v1\/sdc-consent/);
+  assert.match(android, /I agree & continue/);
+  assert.match(android, /device_token/);
+  assert.doesNotMatch(android, /auth\/v1\/otp|auth\/v1\/verify|Send sign-in code/);
 });
 
-test("Android requires explicit file selection and visible session approval", () => {
+test("Android permissions are OS-prompted and media selection stays user initiated", () => {
   assert.match(android, /EncryptedSharedPreferences/);
+  assert.match(android, /requestPermissions\(arrayOf\(permission, code\)\)/);
   assert.match(android, /Intent\.ACTION_OPEN_DOCUMENT/);
-  assert.match(android, /Approve \$type session\?/);
-  assert.match(android, /Screen capture was approved in Android's system dialog/);
-  assert.match(android, /Live media transport is not enabled/);
+  assert.match(android, /ACCESS_FINE_LOCATION/);
+  assert.match(android, /RECORD_AUDIO/);
+  assert.match(android, /POST_NOTIFICATIONS/);
+  assert.match(android, /Finish & view website confirmation/);
   assert.doesNotMatch(manifest, /READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE/);
+  assert.doesNotMatch(manifest, /FOREGROUND_SERVICE/);
 });
