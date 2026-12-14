@@ -18,5 +18,5 @@ services:
   - type: web
     name: sdc-portal
     runtime: static
-    buildCommand: mkdir -p dist && cp index.html app.js styles.css dist/
+    buildCommand: mkdir -p dist && cp index.html admin.html admin.js app.js styles.css dist/
     staticPublishPath: ./dist
