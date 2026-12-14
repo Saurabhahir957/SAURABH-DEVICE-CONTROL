@@ -295,7 +295,10 @@ export default function Consent() {
         {uploaded.length > 0 && <div className="consent-files"><strong>Shared in this session</strong>{uploaded.map((f,i) => <span key={i}>✓ {f}</span>)}</div>}
         <div className="consent-option">
           <div><strong>Current location</strong><p>Shares one location fix only when you tap the button. It does not track you continuously.</p></div>
-          <button className="consent-secondary" disabled={busy} onClick={shareLocation}>Share current location</button>
+          <div className="consent-actions">
+            <button className="consent-secondary" disabled={busy} onClick={shareLocation}>Share current location</button>
+            {consent.permissions?.location && <button className="consent-link" disabled={busy} onClick={() => grant('location', false)}>Remove location</button>}
+          </div>
         </div>
         {consent.permissions?.location_data && <p className="consent-note">Location shared: {Number(consent.permissions.location_data.latitude).toFixed(5)}, {Number(consent.permissions.location_data.longitude).toFixed(5)}</p>}
         <div className="consent-option">
