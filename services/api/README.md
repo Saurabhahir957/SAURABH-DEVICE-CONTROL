@@ -31,3 +31,8 @@ The Android app currently lets a user choose individual files through the Androi
 
     npm test
     npm run check
+
+
+## Render deployment
+
+The repository root contains a free-tier `render.yaml` blueprint. It deploys this Node API as `sdc-api` and the static portal as `sdc-portal`. Set `SUPABASE_URL` to the dedicated project URL, `SUPABASE_ANON_KEY` to its publishable key, and `APP_BASE_URL` to the exact static portal origin. Keep the API key in Render's private environment configuration; it is a publishable client key, not a service-role secret. The API validates the signed-in user's access token and uses caller-scoped RLS.
