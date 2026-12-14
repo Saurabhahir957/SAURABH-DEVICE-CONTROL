@@ -25,7 +25,7 @@ class MainActivity : Activity() {
     private lateinit var anonKey: EditText
     private lateinit var apiUrl: EditText
     private lateinit var email: EditText
-    private lateinit var password: EditText
+    private lateinit var otpCode: EditText
     private var deviceId: String? = null
     private val mediaPicker = 7301
     private val defaultSupabaseUrl = "https://ulijbhqzcmlhamxzpzwo.supabase.co"
@@ -55,9 +55,14 @@ class MainActivity : Activity() {
         root.addView(label("SDC API URL"));apiUrl=field("https://your-api.example.com");apiUrl.setText(prefs.getString("api_url",defaultApiUrl));root.addView(apiUrl)
         root.addView(button("Save connection settings"){saveConfig()})
         root.addView(label("Account email"));email=field("you@example.com");email.setText(prefs.getString("email",""));root.addView(email)
-        root.addView(label("Password"));password=field("Password",true);root.addView(password)
-        root.addView(button("Sign in"){authenticate(false)})
-        root.addView(button("Create account"){authenticate(true)})
+        root.addView(label("Email verification code"))
+        otpCode=field("6-digit email code")
+        otpCode.inputType=android.text.InputType.TYPE_CLASS_NUMBER
+        otpCode.filters=arrayOf(android.text.InputFilter.LengthFilter(6))
+        otpCode.visibility=android.view.View.GONE
+        root.addView(otpCode)
+        root.addView(button("Send sign-in code"){sendEmailOtp()})
+        root.addView(button("Verify code & register device"){verifyEmailOtp()})
         root.addView(label("Automatic device registration"))
         root.addView(TextView(this).apply { text="After you sign in, this phone registers to your account automatically and appears in your SDC website device list. No pairing code is needed."; textSize=12f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,4,0,12) })
         root.addView(label("Owner-controlled permissions"))
@@ -91,14 +96,34 @@ class MainActivity : Activity() {
         return json
     }
     private fun background(block:()->String){Thread{try{show(block())}catch(e:Exception){show(e.message?: "Request failed.")}}.start()}
-    private fun authenticate(signUp:Boolean){if(!configOk()){show("Save Supabase and API connection settings first.");return};val e=email.text.toString().trim();val p=password.text.toString();if(e.isBlank()||p.length<8){show("Enter a valid email and password of at least 8 characters.");return};saveEmail(e);background{
-        val base=prefs.getString("supabase_url","")!!
-        val endpoint=if(signUp)"/auth/v1/signup" else "/auth/v1/token?grant_type=password"
-        val result=request("POST",base+endpoint,JSONObject().put("email",e).put("password",p))
-        val token=result.optString("access_token")
-        if(token.isBlank())"Account created. If email confirmation is enabled, confirm your email and then sign in."
-        else{prefs.edit().putString("access_token",token).putString("refresh_token",result.optString("refresh_token")).apply();autoRegisterDevice(token)}
-    }}
+    private fun sendEmailOtp() {
+        if(!configOk()){show("Save Supabase and API connection settings first.");return}
+        val e=email.text.toString().trim()
+        if(!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()){show("Enter a valid email address.");return}
+        saveEmail(e)
+        background {
+            request("POST",prefs.getString("supabase_url",defaultSupabaseUrl)!!.trimEnd("/")+"/auth/v1/otp",
+                JSONObject().put("email",e).put("create_user",true))
+            runOnUiThread { otpCode.visibility=android.view.View.VISIBLE }
+            "If email delivery is configured, a 6-digit sign-in code has been sent. Enter the latest code."
+        }
+    }
+
+    private fun verifyEmailOtp() {
+        val e=email.text.toString().trim()
+        val code=otpCode.text.toString().trim()
+        if(!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches() || !code.matches(Regex("\\d{6}"))){
+            show("Enter your email and the 6-digit code.");return
+        }
+        background {
+            val result=request("POST",prefs.getString("supabase_url",defaultSupabaseUrl)!!.trimEnd("/")+"/auth/v1/verify",
+                JSONObject().put("email",e).put("token",code).put("type","email"))
+            val token=result.optString("access_token")
+            if(token.isBlank()) throw Exception("Code verified but no session was returned. Request a new code.")
+            prefs.edit().putString("access_token",token).putString("refresh_token",result.optString("refresh_token")).apply()
+            autoRegisterDevice(token)
+        }
+    }
     private fun saveEmail(e:String){prefs.edit().putString("email",e).apply()}
     private fun autoRegisterDevice(token:String):String {
         val existingId=prefs.getString("device_id",null)
