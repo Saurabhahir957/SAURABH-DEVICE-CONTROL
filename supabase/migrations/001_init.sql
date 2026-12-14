@@ -100,11 +100,14 @@ create table security_events (
 
 -- Admin lookup is SECURITY DEFINER only because admin_roles intentionally has no client policy.
 -- Restrict invocation to authenticated sessions; use an empty search_path and qualified names.
-create or replace function public.is_admin()
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated, service_role;
+create or replace function private.is_admin()
 returns boolean language sql stable security definer set search_path = ''
-as $$ select exists (select 1 from public.admin_roles where user_id = (select auth.uid())) $$;
-revoke all on function public.is_admin() from public, anon;
-grant execute on function public.is_admin() to authenticated, service_role;
+as $ select exists (select 1 from public.admin_roles where user_id = (select auth.uid())) $;
+revoke all on function private.is_admin() from public, anon;
+grant execute on function private.is_admin() to authenticated, service_role;
 
 create or replace function public.expire_sessions()
 returns void language sql security definer set search_path = ''
@@ -132,18 +135,18 @@ alter table media_sync_jobs enable row level security;     alter table assistanc
 alter table session_approvals enable row level security;   alter table notifications enable row level security;
 alter table activity_logs enable row level security;       alter table security_events enable row level security;
 
-create policy own_profile on profiles for select using (id = auth.uid() or public.is_admin());
-create policy own_devices on devices for select using (user_id = auth.uid() or public.is_admin());
+create policy own_profile on profiles for select using (id = auth.uid() or private.is_admin());
+create policy own_devices on devices for select using (user_id = auth.uid() or private.is_admin());
 create policy own_pairings on device_pairings for select using (user_id = auth.uid());
-create policy own_perms on device_permissions for select using (exists (select 1 from public.devices d where d.id = device_id and (d.user_id = auth.uid() or public.is_admin())));
-create policy own_media on media_files for select using (user_id = auth.uid() or (public.is_admin() and status = 'synced'));
+create policy own_perms on device_permissions for select using (exists (select 1 from public.devices d where d.id = device_id and (d.user_id = auth.uid() or private.is_admin())));
+create policy own_media on media_files for select using (user_id = auth.uid() or (private.is_admin() and status = 'synced'));
 create policy delete_own_media on media_files for delete using (user_id = auth.uid());
-create policy own_jobs on media_sync_jobs for select using (user_id = auth.uid() or public.is_admin());
-create policy own_sessions on assistance_sessions for select using (user_id = auth.uid() or admin_id = auth.uid() or public.is_admin());
-create policy own_approvals on session_approvals for select using (user_id = auth.uid() or public.is_admin());
+create policy own_jobs on media_sync_jobs for select using (user_id = auth.uid() or private.is_admin());
+create policy own_sessions on assistance_sessions for select using (user_id = auth.uid() or admin_id = auth.uid() or private.is_admin());
+create policy own_approvals on session_approvals for select using (user_id = auth.uid() or private.is_admin());
 create policy own_notifs on notifications for select using (user_id = auth.uid());
-create policy own_logs on activity_logs for select using (actor_id = auth.uid() or public.is_admin());
-create policy admin_sec on security_events for select using (public.is_admin() or user_id = auth.uid());
+create policy own_logs on activity_logs for select using (actor_id = auth.uid() or private.is_admin());
+create policy admin_sec on security_events for select using (private.is_admin() or user_id = auth.uid());
 
 insert into storage.buckets (id, name, public) values ('media','media',false) on conflict (id) do nothing;
 -- No storage.objects policies: all access goes through server-issued signed URLs.
