@@ -116,7 +116,7 @@ class MainActivity : Activity() {
         val deviceToken=result.getString("device_token")
         prefs.edit().putString("device_id",id).putString("device_token",deviceToken).apply()
         deviceId=id
-        "Signed in and automatically registered: "+registered.optString("device_name","Android device")+". It will appear in your SDC website."
+        return "Signed in and automatically registered: "+registered.optString("device_name","Android device")+". It will appear in your SDC website."
     }
 
     private fun loadNotifications(){
