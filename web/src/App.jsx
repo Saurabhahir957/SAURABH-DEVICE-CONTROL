@@ -31,8 +31,5 @@ export default function App() {
     <Route path="/app" element={<Guard><Shell title="User portal" links={[['/app', 'Devices', true], ['/app/sessions', 'Assistance'], ['/app/media', 'My media'], ['/app/browser', 'This browser'], ['/app/notifications', 'Notifications'], ['/app/security', 'Security'], ['/app/account', 'Account']]} /></Guard>}>
       <Route index element={<P.Devices />} /><Route path="device/:id" element={<P.DeviceDetail />} /><Route path="sessions" element={<P.Sessions />} /><Route path="media" element={<P.MyMedia />} />
       <Route path="browser" element={<P.BrowserPerms />} /><Route path="notifications" element={<P.Notifications />} /><Route path="security" element={<P.SecurityPage />} /><Route path="account" element={<P.Account />} /></Route>
-    <Route path="/admin" element={<Guard admin><Shell admin title="Owner admin" links={[['/admin', 'Overview', true], ['/admin/devices', 'Devices'], ['/admin/users', 'Users'], ['/admin/sessions', 'Sessions'], ['/admin/security', 'Security center'], ['/admin/audit', 'Activity logs']]} /></Guard>}>
-      <Route index element={<A.Overview />} /><Route path="devices" element={<A.Devices />} /><Route path="device/:id" element={<A.DeviceDetail />} /><Route path="users" element={<A.Users />} />
-      <Route path="sessions" element={<A.Sessions />} /><Route path="security" element={<A.SecurityCenter />} /><Route path="audit" element={<A.Audit />} /></Route>
     <Route path="*" element={<Navigate to="/" />} /></Routes></Ctx.Provider>);
 }
