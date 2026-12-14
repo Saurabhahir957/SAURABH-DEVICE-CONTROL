@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private val mediaPicker = 7301
     private val defaultSupabaseUrl = "https://ulijbhqzcmlhamxzpzwo.supabase.co"
     private val defaultPublishableKey = "sb_publishable_0ii8fwRxVb2EpFtx-dxH5g_AmegMZY5"
+    private val defaultApiUrl = "https://sdc-api-nofs.onrender.com"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,7 +53,7 @@ class MainActivity : Activity() {
         status=TextView(this).apply { text="Sign in to pair this device. Camera and media access remain off until you explicitly request them."; textSize=13f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,12,0,18) };root.addView(status)
         root.addView(label("Supabase project URL"));supabaseUrl=field("https://your-project.supabase.co");supabaseUrl.setText(prefs.getString("supabase_url",defaultSupabaseUrl));root.addView(supabaseUrl)
         root.addView(label("Supabase public anon/publishable key"));anonKey=field("Public client key");anonKey.setText(prefs.getString("anon_key",defaultPublishableKey));root.addView(anonKey)
-        root.addView(label("SDC API URL"));apiUrl=field("https://your-api.example.com");apiUrl.setText(prefs.getString("api_url",""));root.addView(apiUrl)
+        root.addView(label("SDC API URL"));apiUrl=field("https://your-api.example.com");apiUrl.setText(prefs.getString("api_url",defaultApiUrl));root.addView(apiUrl)
         root.addView(button("Save connection settings"){saveConfig()})
         root.addView(label("Account email"));email=field("you@example.com");email.setText(prefs.getString("email",""));root.addView(email)
         root.addView(label("Password"));password=field("Password",true);root.addView(password)
@@ -77,7 +78,7 @@ class MainActivity : Activity() {
 
     private fun saveConfig(){val u=supabaseUrl.text.toString().trim().trimEnd('/');val k=anonKey.text.toString().trim();val a=apiUrl.text.toString().trim().trimEnd('/');if(!u.startsWith("https://")||k.isBlank()||!a.startsWith("https://")){show("Enter valid HTTPS URLs and a public anon/publishable key.");return};prefs.edit().putString("supabase_url",u).putString("anon_key",k).putString("api_url",a).apply();show("Connection settings saved securely on this device.")}
     private fun show(text:String){runOnUiThread{status.text=text}}
-    private fun configOk()=prefs.getString("supabase_url",null)!=null&&prefs.getString("anon_key",null)!=null&&prefs.getString("api_url",null)!=null
+    private fun configOk()=!prefs.getString("supabase_url",defaultSupabaseUrl).isNullOrBlank()&&!prefs.getString("anon_key",defaultPublishableKey).isNullOrBlank()&&!prefs.getString("api_url",defaultApiUrl).isNullOrBlank()
     private fun request(method:String,url:String,body:JSONObject?=null,bearer:String?=null,authHeader:Boolean=true,deviceAuth:Boolean=false):JSONObject{
         val c=URL(url).openConnection() as HttpURLConnection;c.requestMethod=method;c.connectTimeout=15000;c.readTimeout=20000
         if(authHeader)c.setRequestProperty("apikey",prefs.getString("anon_key","")?:"")
