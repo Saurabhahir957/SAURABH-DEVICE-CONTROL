@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d18">
+<meta name="robots" content="noindex,nofollow">
+<title>SDC | Private Admin</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="admin-page">
+<main class="admin-wrap">
+  <header class="admin-header">
+    <div class="brand-mark">S</div>
+    <div><p class="eyebrow">SAURABH DEVICE CONTROL</p><h1>Private Admin Panel</h1><p class="muted">Restricted administrator access</p></div>
+  </header>
+  <section id="login" class="admin-card hidden">
+    <h2>Administrator sign in</h2>
+    <p class="muted">Only an account already assigned the administrator role can enter this panel. Public registration is disabled.</p>
+    <form id="loginForm">
+      <label>Email<input id="email" type="email" autocomplete="username" required placeholder="Administrator email"></label>
+      <label>Password<input id="password" type="password" autocomplete="current-password" required placeholder="Password"></label>
+      <button id="loginButton" class="button primary" type="submit">Sign in securely</button>
+    </form>
+    <button id="resetButton" class="text-button" type="button">Forgot admin password?</button>
+    <p id="status" class="form-message" role="status"></p>
+  </section>
+  <section id="loading" class="admin-card hidden"><p class="muted">Verifying admin access and loading protected data…</p></section>
+  <section id="dashboard" class="hidden">
+    <div class="admin-toolbar"><div><p class="eyebrow">AUTHORIZED ADMINISTRATOR</p><h2>Control overview</h2><p id="adminEmail" class="muted"></p></div><div class="toolbar-actions"><button id="refreshButton" class="button secondary">Refresh</button><button id="logoutButton" class="button secondary">Sign out</button></div></div>
+    <div id="counts" class="stats-grid"></div>
+    <div class="admin-card"><h3>Registered accounts</h3><div id="users"></div></div>
+    <div class="admin-card"><h3>Paired devices</h3><p class="muted">Device visibility and status only. Sensor access still requires device-owner approval and Android system permissions.</p><div id="devices"></div></div>
+    <div class="admin-card"><h3>Assistance requests</h3><p class="muted">Requests are not live camera or screen streams. This build records request and approval status only.</p><div id="sessions"></div></div>
+  </section>
+  <footer>PRIVATE ADMIN AREA · ACCESS CHECKED BY THE SDC API</footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="admin.js"></script>
+</body>
+</html>
