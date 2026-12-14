@@ -1,15 +1,34 @@
 import { Router } from 'express';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../db.js';
-import { wrap, requireAuth, HttpError } from '../middleware.js';
+import { wrap, requireOwnerInstall, HttpError } from '../middleware.js';
 
 export const r = Router();
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const capabilities = ['location_once', 'selected_media', 'camera_live', 'microphone_live'];
 const capabilitySchema = z.array(z.enum(capabilities)).min(1).max(4);
 
-r.post('/', requireAuth, wrap(async (req, res) => {
+
+r.post('/enroll', wrap(async (req, res) => {
+  const body = z.object({
+    setup_secret: z.string().min(24).max(256),
+    label: z.string().trim().min(1).max(60).optional()
+  }).parse(req.body);
+  const expected = process.env.SDC_ENROLLMENT_SECRET || '';
+  if (expected.length < 32) throw new HttpError(503, 'Owner enrollment is not configured on the server');
+  const supplied = Buffer.from(body.setup_secret);
+  const configured = Buffer.from(expected);
+  if (supplied.length !== configured.length || !timingSafeEqual(supplied, configured)) throw new HttpError(403, 'Invalid setup code');
+  const token = randomBytes(32).toString('base64url');
+  const { data, error } = await db.from('owner_installations').insert({
+    token_hash: hash(token), label: body.label || 'My SDC owner app'
+  }).select('id,label').single();
+  if (error) throw error;
+  res.status(201).json({ owner_install_id: data.id, owner_token: token, label: data.label });
+}));
+
+r.post('/', requireOwnerInstall, wrap(async (req, res) => {
   const body = z.object({
     purpose: z.string().trim().min(5).max(180),
     requested: capabilitySchema,
@@ -18,7 +37,7 @@ r.post('/', requireAuth, wrap(async (req, res) => {
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
   const { data, error } = await db.from('consent_requests').insert({
-    owner_id: req.user.id, owner_label: String(req.user.user_metadata?.display_name || 'Device owner').slice(0, 60),
+    owner_install_id: req.ownerInstall.id, owner_label: req.ownerInstall.label,
     token_hash: hash(token), purpose: body.purpose, requested: [...new Set(body.requested)],
     duration_minutes: body.duration_minutes, expires_at: expiresAt
   }).select('id,expires_at').single();
@@ -26,10 +45,10 @@ r.post('/', requireAuth, wrap(async (req, res) => {
   res.status(201).json({ id: data.id, token, expires_at: data.expires_at, ...(process.env.PUBLIC_WEB_URL ? { url: `${process.env.PUBLIC_WEB_URL.replace(/\\/$/, '')}/#/consent/${token}` } : {}) });
 }));
 
-r.get('/mine', requireAuth, wrap(async (req, res) => {
+r.get('/mine', requireOwnerInstall, wrap(async (req, res) => {
   const { data, error } = await db.from('consent_requests')
     .select('id,purpose,requested,duration_minutes,status,created_at,expires_at,decided_at,approved')
-    .eq('owner_id', req.user.id).order('created_at', { ascending: false }).limit(50);
+    .eq('owner_install_id', req.ownerInstall.id).order('created_at', { ascending: false }).limit(50);
   if (error) throw error;
   res.json(data || []);
 }));
@@ -66,10 +85,10 @@ r.post('/:token/respond', wrap(async (req, res) => {
   res.json({ ok: true, status: data.status, approved: data.approved });
 }));
 
-r.post('/:id/revoke', requireAuth, wrap(async (req, res) => {
+r.post('/:id/revoke', requireOwnerInstall, wrap(async (req, res) => {
   const { data, error } = await db.from('consent_requests').update({
     status: 'revoked', decided_at: new Date().toISOString()
-  }).eq('id', req.params.id).eq('owner_id', req.user.id).in('status', ['pending','approved'])
+  }).eq('id', req.params.id).eq('owner_install_id', req.ownerInstall.id).in('status', ['pending','approved'])
     .select('id,status').maybeSingle();
   if (error) throw error;
   if (!data) throw new HttpError(404, 'Consent request not found or already closed');
