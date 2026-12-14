@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "sdc-complete.zip"
+      - ".github/workflows/import-sdc-bundle.yml"
   workflow_dispatch:
 
 permissions:
