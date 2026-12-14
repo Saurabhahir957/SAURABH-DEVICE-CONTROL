@@ -1,4 +1,6 @@
+
 name: Import SDC source bundle
+
 on:
   push:
     paths:
@@ -11,6 +13,7 @@ permissions:
 jobs:
   import:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -18,29 +21,35 @@ jobs:
       - name: Validate and extract source bundle
         run: |
           python - <<'PY'
-          from pathlib import PurePosixPath
+          from pathlib import PurePosixPath, Path
           from zipfile import ZipFile
-          from pathlib import Path
           import shutil
 
           archive = Path("sdc-complete.zip")
+
           if not archive.exists():
-              raise SystemExit("Upload sdc-complete.zip to the repository root first.")
+              raise SystemExit("sdc-complete.zip not found.")
 
           target = Path("_sdc_import")
           target.mkdir(exist_ok=True)
+
           with ZipFile(archive) as z:
               for info in z.infolist():
                   p = PurePosixPath(info.filename)
+
                   if p.is_absolute() or ".." in p.parts:
-                      raise SystemExit(f"Unsafe archive path: {info.filename}")
+                      raise SystemExit(f"Unsafe path: {info.filename}")
+
+                  if ".github" in p.parts and "workflows" in p.parts:
+                      print(f"Skipping workflow file: {info.filename}")
+                      continue
+
                   z.extract(info, target)
 
           for item in target.iterdir():
               dest = Path(item.name)
-              if dest.exists() and dest.is_dir() and item.is_dir():
-                  shutil.copytree(item, dest, dirs_exist_ok=True)
-              elif item.is_dir():
+
+              if item.is_dir():
                   shutil.copytree(item, dest, dirs_exist_ok=True)
               else:
                   shutil.copy2(item, dest)
@@ -53,10 +62,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add -A
+
           if git diff --cached --quiet; then
             echo "No source changes to commit."
           else
-            git commit -m "Import SDC complete source bundle"
+            git commit -m "Import SDC project source files"
             git push
           fi
