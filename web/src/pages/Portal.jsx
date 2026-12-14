@@ -77,3 +77,37 @@ export function Account() {
     <Card title="Profile"><p>{me.email} · {me.email_verified ? 'Email verified' : 'Email not verified'}</p><form className="inline" onSubmit={async (ev) => { ev.preventDefault(); try { await api('/me', { method: 'PATCH', body: { display_name: n } }); await loadMe(); setM('Profile saved.'); } catch (x) { setE(x.message); } }}><input value={n} required maxLength={60} placeholder="Display name" onChange={x => setN(x.target.value)} /><button className="btn">Save changes</button></form></Card>
     <Card title="Delete account"><p className="small muted">Deletes your account, devices, logs and uploaded media permanently.</p><form className="inline" onSubmit={async (ev) => { ev.preventDefault(); try { await api('/me', { method: 'DELETE', body: { confirm: c } }); tokens.clear(); logout(); } catch (x) { setE(x.message); } }}><input placeholder="Type DELETE" value={c} onChange={x => setC(x.target.value)} /><button className="btn danger" disabled={c !== 'DELETE'}>Delete account</button></form></Card></>);
 }
+
+
+const CONSENT_CHOICES = [
+  ['location_once','One-time location'],
+  ['selected_media','Files selected by recipient'],
+  ['camera_live','Live camera (foreground only)'],
+  ['microphone_live','Live microphone (foreground only)']
+];
+export function ConsentRequests() {
+  const { data, error, reload } = useApi('/consent/mine', 10000);
+  const [purpose, setPurpose] = useState('Temporary support session requested by the device owner');
+  const [duration, setDuration] = useState(10);
+  const [requested, setRequested] = useState(['location_once']);
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false), [e, setE] = useState('');
+  const create = async (ev) => {
+    ev.preventDefault(); setBusy(true); setE(''); setLink('');
+    try {
+      const result = await api('/consent', { method: 'POST', body: { purpose, duration_minutes: Number(duration), requested } });
+      setLink(window.location.origin + window.location.pathname + '#/consent/' + result.token);
+      reload();
+    } catch (x) { setE(x.message); } finally { setBusy(false); }
+  };
+  return (<><h1>Consent links</h1><p className="muted">Create a one-time link. The recipient chooses each permission. Approval never starts a sensor or shares a file by itself.</p><Err e={error || e} />
+    <Card title="Create a permission request"><form onSubmit={create}>
+      <label>Purpose / reason</label><input value={purpose} onChange={ev => setPurpose(ev.target.value)} minLength={5} maxLength={180} required />
+      <label>Requested capabilities</label><div className="consent-options">{CONSENT_CHOICES.map(([key,label]) => <label className="consent-option" key={key}><input type="checkbox" checked={requested.includes(key)} onChange={ev => setRequested(old => ev.target.checked ? [...old,key] : old.filter(x => x !== key))}/><span><strong>{label}</strong></span></label>)}</div>
+      <label>Maximum session duration</label><select value={duration} onChange={ev => setDuration(Number(ev.target.value))}><option value={1}>1 minute</option><option value={5}>5 minutes</option><option value={10}>10 minutes</option><option value={15}>15 minutes</option><option value={30}>30 minutes</option></select>
+      <button className="btn" disabled={busy || requested.length === 0}>{busy ? 'Creating…' : 'Create consent link'}</button>
+    </form></Card>
+    {link && <Card title="Share this link"><p className="small muted">It expires in 15 minutes and can be answered once.</p><input readOnly value={link} onFocus={ev => ev.target.select()} /><button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(link); setE('Link copied.'); } catch { setE('Select and copy the link manually.'); } }}>Copy link</button></Card>}
+    <Card title="Recent consent requests"><Table rows={data} empty="No consent requests created yet." cols={[['Created', r => ago(r.created_at)], ['Purpose', r => r.purpose], ['Requested', r => r.requested.map(k => CONSENT_CHOICES.find(x => x[0] === k)?.[1] || k).join(', ')], ['Status', r => r.status], ['Approved', r => (r.approved || []).join(', ') || '—'], ['Expires', r => new Date(r.expires_at).toLocaleString()]]} /></Card>
+  </>);
+}
