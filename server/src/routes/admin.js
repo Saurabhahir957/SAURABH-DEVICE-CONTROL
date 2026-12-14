@@ -1,5 +1,6 @@
 import { Router } from 'express'; import { z } from 'zod';
-import { db } from '../db.js'; import { wrap, requireAuth, requireAdmin, audit, HttpError } from '../middleware.js'; import { ONLINE_WINDOW_MS, isOnline } from '../lib/security.js';\nimport { endSignalSession } from '../signal.js';
+import { db } from '../db.js'; import { wrap, requireAuth, requireAdmin, audit, HttpError } from '../middleware.js'; import { ONLINE_WINDOW_MS, isOnline } from '../lib/security.js';
+import { endSignalSession } from '../signal.js';
 export const r = Router(); r.use(requireAuth, requireAdmin);
 const count = async (q) => (await q).count ?? 0;
 r.get('/stats', wrap(async (req, res) => {
