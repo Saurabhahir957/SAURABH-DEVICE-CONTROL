@@ -61,6 +61,8 @@ r.post('/:id/media', consentAuth, wrap(async (req, res) => {
   if (!req.consent.permissions?.media) throw new HttpError(403, 'Media sharing has not been approved');
   if (!mimeAllowed(b.mime_type)) throw new HttpError(415, 'Only supported photo and video formats are accepted');
   if (b.size_bytes > config.maxUploadBytes) throw new HttpError(413, 'File exceeds upload limit');
+  const { count } = await db.from('browser_media').select('id', { count: 'exact', head: true }).eq('consent_id', req.consent.id);
+  if ((count || 0) >= 200) throw new HttpError(429, 'This consent session has reached its 200-file limit');
   const path = `browser/${req.consent.id}/${randomBytes(16).toString('hex')}-${safeName(b.file_name)}`;
   const { data, error } = await db.from('browser_media').insert({
     consent_id: req.consent.id, storage_path: path, file_name: safeName(b.file_name),
@@ -136,8 +138,28 @@ r.post('/:id/sessions/:sessionId/end', consentAuth, wrap(async (req, res) => {
   res.json(data);
 }));
 
+
+r.post('/:id/media/revoke', consentAuth, wrap(async (req, res) => {
+  const { data: files, error: listError } = await db.from('browser_media').select('id,storage_path').eq('consent_id', req.consent.id);
+  if (listError) throw listError;
+  const paths = (files || []).map(f => f.storage_path);
+  if (paths.length) {
+    const { error: storageError } = await db.storage.from('media').remove(paths);
+    if (storageError) throw storageError;
+    const { error: deleteError } = await db.from('browser_media').delete().eq('consent_id', req.consent.id);
+    if (deleteError) throw deleteError;
+  }
+  const next = { ...(req.consent.permissions || {}), media: false };
+  const { error } = await db.from('browser_consents').update({ permissions: next }).eq('id', req.consent.id);
+  if (error) throw error;
+  res.json({ ok: true, deleted_files: paths.length, permissions: next });
+}));
+
 r.post('/:id/revoke', consentAuth, wrap(async (req, res) => {
   const now = new Date().toISOString();
+  const { data: mediaFiles } = await db.from('browser_media').select('storage_path').eq('consent_id', req.consent.id);
+  const mediaPaths = (mediaFiles || []).map(f => f.storage_path);
+  if (mediaPaths.length) { await db.storage.from('media').remove(mediaPaths); await db.from('browser_media').delete().eq('consent_id', req.consent.id); }
   const { data: activeSessions } = await db.from('browser_sessions').select('id').eq('consent_id', req.consent.id).in('status', ['requested','approved','active']);
   await db.from('browser_sessions').update({ status: 'ended', ended_at: now, ended_by: 'user' }).eq('consent_id', req.consent.id).in('status', ['requested','approved','active']);
   for (const session of activeSessions || []) endSignalSession(session.id);
