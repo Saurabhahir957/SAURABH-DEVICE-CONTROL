@@ -47,11 +47,18 @@ r.get('/:token', wrap(async (req, res) => {
 
 r.post('/:token/respond', wrap(async (req, res) => {
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(req.params.token)) throw new HttpError(404, 'Consent request not found');
-  const body = z.object({ decision: z.enum(['approved','denied']), approved: capabilitySchema.optional() }).parse(req.body);
+  const body = z.object({ decision: z.enum(['approved','denied']), approved: capabilitySchema.optional() })
+    .refine(v => v.decision === 'denied' || (v.approved?.length || 0) > 0, 'Select at least one permission to approve').parse(req.body);
+  const tokenHash = hash(req.params.token);
+  const { data: current, error: lookupError } = await db.from('consent_requests').select('id,requested')
+    .eq('token_hash', tokenHash).eq('status', 'pending').gt('expires_at', new Date().toISOString()).maybeSingle();
+  if (lookupError) throw lookupError;
+  if (!current) throw new HttpError(410, 'This consent link has expired or was already answered');
   const approved = body.decision === 'approved' ? [...new Set(body.approved || [])] : [];
+  if (approved.some(value => !current.requested.includes(value))) throw new HttpError(400, 'A permission was not included in this request');
   const { data, error } = await db.from('consent_requests').update({
     status: body.decision, approved, decided_at: new Date().toISOString()
-  }).eq('token_hash', hash(req.params.token)).eq('status', 'pending')
+  }).eq('id', current.id).eq('status', 'pending')
     .gt('expires_at', new Date().toISOString()).select('id,status,approved').maybeSingle();
   if (error) throw error;
   if (!data) throw new HttpError(410, 'This consent link has expired or was already answered');
