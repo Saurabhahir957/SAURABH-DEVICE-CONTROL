@@ -5,5 +5,5 @@ export const config = {
   cors: (process.env.CORS_ORIGINS || '').split(',').map(v => v.trim()).filter(Boolean),
   // Fail closed: a new device must remain pending until an owner/admin approves it.
   requirePairingApproval: process.env.REQUIRE_PAIRING_APPROVAL !== 'false',
-  maxUploadBytes: Number(process.env.MAX_UPLOAD_MB || 50) * 1024 * 1024,
+  maxUploadBytes: Number(process.env.MAX_UPLOAD_MB || 50) * 1024 * 1024,\n  turnUrls: (process.env.TURN_URLS || '').split(',').map(v => v.trim()).filter(Boolean),\n  turnUsername: process.env.TURN_USERNAME || '',\n  turnCredential: process.env.TURN_CREDENTIAL || '',
 };
