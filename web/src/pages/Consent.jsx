@@ -1,0 +1,50 @@
+import React, { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+
+const API = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+const LABELS = {
+  location_once: ['One-time location', 'Shares your current approximate location only after you separately press Share location and approve the browser prompt.'],
+  selected_media: ['Files you select', 'Opens the browser file picker. Only files you choose and confirm can be shared; no gallery scanning.'],
+  camera_live: ['Live camera session', 'Camera can start only after a separate Start button and browser permission. It remains visible and can be stopped at any time. No background camera.'],
+  microphone_live: ['Live microphone session', 'Microphone can start only after a separate Start button and browser permission. No background recording.']
+};
+export default function ConsentPage() {
+  const { token } = useParams();
+  const [request, setRequest] = useState(null), [selected, setSelected] = useState([]), [error, setError] = useState(''), [done, setDone] = useState(''), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetch(API + '/consent/' + encodeURIComponent(token), { cache: 'no-store' })
+      .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'This link is unavailable'); return j; })
+      .then(j => { if (alive) setRequest(j); }).catch(e => { if (alive) setError(e.message); });
+    return () => { alive = false; };
+  }, [token]);
+  const respond = async decision => {
+    setBusy(true); setError('');
+    try {
+      const r = await fetch(API + '/consent/' + encodeURIComponent(token) + '/respond', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, approved: decision === 'approved' ? selected : [] })
+      });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not submit your choice');
+      setDone(decision);
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  if (done) return <main className="consent-wrap"><section className="consent-card"><div className="consent-mark">{done === 'approved' ? '✓' : '×'}</div><h1>{done === 'approved' ? 'Thank you for your choice' : 'Request declined'}</h1><p>{done === 'approved' ? 'Your selected permissions were recorded. Nothing starts automatically. Each feature still requires its own action and browser permission.' : 'No permissions were granted. You can safely close this page.'}</p></section></main>;
+  if (error && !request) return <main className="consent-wrap"><section className="consent-card"><h1>Consent link unavailable</h1><p>{error}</p></section></main>;
+  if (!request) return <main className="consent-wrap"><section className="consent-card"><p>Loading consent request…</p></section></main>;
+  return <main className="consent-wrap"><section className="consent-card">
+    <div className="consent-brand">SAURABH DEVICE CONTROL</div><h1>Review permission request</h1>
+    <p><strong>{request.owner_label}</strong> is requesting limited access for this purpose:</p>
+    <blockquote>{request.purpose}</blockquote>
+    <p>Maximum approved session duration: <strong>{request.duration_minutes} minutes</strong>. This link expires at {new Date(request.expires_at).toLocaleString()}.</p>
+    <h2>Choose exactly what you agree to</h2>
+    <div className="consent-options">{request.requested.map(key => <label className="consent-option" key={key}>
+      <input type="checkbox" checked={selected.includes(key)} onChange={e => setSelected(old => e.target.checked ? [...old,key] : old.filter(x => x !== key))}/>
+      <span><strong>{LABELS[key]?.[0] || key}</strong><small>{LABELS[key]?.[1] || ''}</small></span>
+    </label>)}</div>
+    <p className="consent-note">You can decline. Approval does not bypass browser or operating-system permission prompts, does not allow background access, and does not start camera, microphone, location or file sharing automatically. You may stop or revoke access at any time.</p>
+    {error && <p className="consent-error">{error}</p>}
+    <div className="consent-actions"><button className="consent-deny" disabled={busy} onClick={() => respond('denied')}>Decline all</button><button className="consent-allow" disabled={busy || selected.length === 0} onClick={() => respond('approved')}>{busy ? 'Submitting…' : 'Approve selected'}</button></div>
+    <small className="consent-foot">No account or app installation is required to respond.</small>
+  </section></main>;
+}
