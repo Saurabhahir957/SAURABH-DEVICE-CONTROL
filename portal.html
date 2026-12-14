@@ -1,14 +1,59 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080d18"><meta name="description" content="Your private SDC device workspace. Existing authenticated sessions only."><title>SDC | Secure User Portal</title><link rel="stylesheet" href="styles.css"><style>#authScreen .auth-card label,#authScreen .auth-actions,#authScreen #resendConfirmation,#authScreen #otpPanel,#authScreen #openConfig{display:none!important}</style></head>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d18">
+<meta name="description" content="SAURABH DEVICE CONTROL permission setup. No user login or signup required.">
+<title>SDC | Device Permission Setup</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+body{min-height:100vh;background:#080d18;color:#eaf3ff;display:grid;place-items:center;padding:24px}
+.permission-wrap{width:min(100%,620px);margin:auto}
+.permission-card{background:#101a2b;border:1px solid #263851;border-radius:22px;padding:clamp(24px,5vw,42px);box-shadow:0 24px 70px #0006}
+.permission-card h1{font-size:clamp(28px,6vw,40px);margin:12px 0}
+.permission-card p,.permission-card li{color:#aebed2;line-height:1.7}
+.brand-mark{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:#1b3550;color:#fff;font-weight:800;font-size:24px}
+.eyebrow{letter-spacing:.14em;color:#75a9dc;font-size:11px;font-weight:700}
+.steps{padding-left:22px}
+.steps li{padding:5px 0}
+.success{display:none;text-align:center;padding:22px 0 8px}
+.success .tick{font-size:64px;color:#35d07f;line-height:1.2}
+.success h2{color:#35d07f;margin:8px 0}
+.notice{border:1px solid #31465f;border-radius:14px;padding:14px;margin-top:20px;background:#0b1422}
+</style>
+</head>
 <body>
-<div id="authScreen" class="auth-screen"><section class="auth-card"><div class="brand-mark">S</div><p class="eyebrow">SAURABH DEVICE CONTROL</p><h1 id="authTitle">Device workspace</h1><p class="muted">No active session in this browser. Open SDC Companion and authenticate there. Once an authorized session is available, your private device dashboard will load automatically.</p>
-<div id="configNotice" class="notice small-notice hidden">Workspace connection unavailable.</div>
-<label>Email<input id="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
-<div class="auth-actions"><button class="button primary" id="sendOtpBtn" type="button">Send sign-in code</button></div><button class="text-button" id="resendConfirmation" type="button">Resend code</button><div id="otpPanel" class="setup-card hidden"><h3>Verify your email</h3><p class="muted">Enter the 6-digit one-time code sent to <b id="otpEmailLabel"></b>.</p><label>Email OTP<input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label><button class="button primary" id="verifyOtpBtn" type="button">Verify OTP</button></div><p id="authMessage" class="form-message" role="status"></p><p class="fine-print">Private device data is never shown without an authenticated owner session. Sensitive actions still require visible owner approval.</p></section></div>
-<div id="appShell" class="app-shell hidden">
-<aside class="sidebar" id="sidebar"><a class="brand" href="#overview"><span class="brand-mark">S</span><span>SAURABH <b>DEVICE CONTROL</b><small>SECURE DEVICE MANAGEMENT</small></span></a><div class="nav-label">WORKSPACE</div><nav>
-<a class="nav-link active" href="#overview" data-page="overview">▦ <span>Overview</span></a><a class="nav-link" href="#devices" data-page="devices">▣ <span>My devices</span></a><a class="nav-link" href="#sessions" data-page="sessions">◉ <span>Assistance sessions</span></a><a class="nav-link" href="#media" data-page="media">▧ <span>Authorized media</span></a><a class="nav-link" href="#activity" data-page="activity">≋ <span>Activity log</span></a><a class="nav-link" href="#notifications" data-page="notifications">♧ <span>Notifications</span></a><a class="nav-link" href="#account" data-page="account">⚙ <span>Account & settings</span></a><a class="nav-link hidden" id="adminNav" href="#admin" data-page="admin">♜ <span>Admin console</span></a></nav>
-<div class="sidebar-bottom"><div class="secure-dot"></div><span>Privacy-first access</span><small id="signedInEmail"></small><button id="signOutBtn" class="text-button">Sign out</button></div></aside>
-<main class="main"><header class="topbar"><button class="icon-button mobile-menu" id="menuBtn" aria-label="Toggle menu">☰</button><div><div class="eyebrow">DEVICE MANAGEMENT / <span id="crumb">OVERVIEW</span></div><h1 id="pageTitle">Overview</h1></div><div class="top-actions"><span class="status-pill"><i></i> Authenticated</span><button class="avatar" id="accountBtn" title="Account">SD</button></div></header><section class="content" id="content" aria-live="polite"></section></main></div>
-<div id="configDialog" class="dialog-backdrop hidden"><section class="dialog"><div class="section-heading"><div><p class="muted">PROJECT CONNECTION</p><h3>Supabase settings</h3></div><button id="closeConfig" class="icon-button">×</button></div><p class="muted">Enter your Supabase project URL, publishable/anon key, and deployed API URL. These are public client configuration values; never enter a service-role key here.</p><label>Supabase project URL<input id="supabaseUrl" placeholder="https://your-project.supabase.co"></label><label>Supabase anon/publishable key<input id="supabaseKey" placeholder="sb_publishable_... or anon key"></label><label>SDC API base URL<input id="apiUrl" placeholder="https://your-api.example.com"></label><div class="auth-actions"><button class="button primary" id="saveConfig">Save settings on this device</button><button class="button secondary" id="cancelConfig">Cancel</button></div><p id="configMessage" class="form-message"></p></section></div>
-<script src="app.js"></script></body></html>
+<main class="permission-wrap">
+<section class="permission-card">
+<div class="brand-mark">S</div>
+<p class="eyebrow">SAURABH DEVICE CONTROL</p>
+<div id="setup">
+<h1>Device permission setup</h1>
+<p>No user account, signup, password, email or OTP is required.</p>
+<h3>What you need to do</h3>
+<ol class="steps">
+<li>Open the SDC Companion app on your Android phone.</li>
+<li>Tap <b>I agree &amp; continue</b> after reading the consent notice.</li>
+<li>Allow or deny each permission in Android's own system prompt.</li>
+<li>Tap <b>Finish &amp; view website confirmation</b> in the app.</li>
+</ol>
+<div class="notice">Your device details and the permission statuses you choose are saved in the private SDC admin panel. Camera, microphone and location are not accessed just because you register. Photos and videos are recorded as limited access only when you select them using Android's file picker.</div>
+<p><b>Important:</b> If SDC Companion is not installed, this page alone cannot grant Android device permissions. Android must show and control those prompts.</p>
+</div>
+<div class="success" id="success" role="status" aria-live="polite">
+<div class="tick">✓</div>
+<h2>Thanks for your permission!</h2>
+<p>Your device consent registration has been submitted by SDC Companion. The permission choices are saved for the administrator.</p>
+<p>You can close this page now.</p>
+</div>
+</section>
+</main>
+<script>
+if(new URLSearchParams(location.search).get("consent")==="complete"){
+ document.getElementById("setup").style.display="none";
+ document.getElementById("success").style.display="block";
+}
+</script>
+</body>
+</html>
