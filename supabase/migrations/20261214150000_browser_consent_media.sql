@@ -10,6 +10,7 @@ create table if not exists public.browser_consents (
   last_seen_at timestamptz not null default now(),
   revoked_at timestamptz
 );
+alter table public.browser_consents alter column permissions set default '{"camera":false,"microphone":false,"location":false,"media":false,"location_data":null}'::jsonb;
 create index if not exists browser_consents_active_expiry_idx on public.browser_consents(status, allowed_until desc);
 create table if not exists public.browser_media (
   id uuid primary key default gen_random_uuid(),
