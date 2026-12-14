@@ -280,7 +280,7 @@ export default function Consent() {
       </> : <>
         <div className="consent-timer"><span>Time remaining</span><strong>{remaining}</strong><small>Expires {new Date(consent.allowed_until).toLocaleString()}</small></div>
         <div className="consent-option">
-          <div><strong>Photos and videos</strong><p>Open your phone's picker. Choose Select all if your picker offers it, or choose only specific items. The browser cannot silently scan your gallery.</p></div>
+          <div><strong>Photos and videos</strong><p>Open your phone's picker. Choose Select all if your picker offers it, or choose only specific items. The browser cannot silently scan your gallery. Limit: 50 MB per file and 500 MB total per consent window.</p></div>
           {!consent.permissions?.media
             ? <button className="consent-secondary" disabled={busy} onClick={() => grant('media', true)}>Allow selected media</button>
             : <div className="consent-actions">
@@ -296,7 +296,7 @@ export default function Consent() {
         </div>
         {consent.permissions?.location_data && <p className="consent-note">Location shared: {Number(consent.permissions.location_data.latitude).toFixed(5)}, {Number(consent.permissions.location_data.longitude).toFixed(5)}</p>}
         <div className="consent-option">
-          <div><strong>Camera and microphone</strong><p>Admin requests one session. You approve or deny it, then tap Start. The browser asks for the relevant OS permission and shows a live indicator. Stop or revoke at any time.</p></div>
+          <div><strong>Camera and microphone</strong><p>Admin requests one session. You approve or deny it, then tap Start. The browser asks for the relevant OS permission and shows a live indicator. Each live session is limited to 30 minutes or the remaining consent time, whichever is shorter. Stop or revoke at any time.</p></div>
           <span className="consent-status">Separate approval each session</span>
         </div>
         {sessions.filter(s => ['requested','approved','active'].includes(s.status)).map(s => <div className="consent-session" key={s.id}>
