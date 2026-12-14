@@ -92,6 +92,48 @@ r.get('/:id/media', consentAuth, wrap(async (req, res) => {
   res.json(data);
 }));
 
+
+r.get('/:id/sessions', consentAuth, wrap(async (req, res) => {
+  const now = new Date().toISOString();
+  await db.from('browser_sessions').update({ status: 'expired', ended_at: now, ended_by: 'system' })
+    .eq('consent_id', req.consent.id).in('status', ['requested','approved','active']).lte('expires_at', now);
+  const { data, error } = await db.from('browser_sessions').select('id,kind,status,requested_at,approved_at,started_at,ended_at,expires_at')
+    .eq('consent_id', req.consent.id).order('requested_at', { ascending: false }).limit(30);
+  if (error) throw error;
+  res.json(data);
+}));
+r.post('/:id/sessions/:sessionId/approve', consentAuth, wrap(async (req, res) => {
+  const { approve } = z.object({ approve: z.boolean() }).parse(req.body);
+  const now = new Date();
+  const { data: s } = await db.from('browser_sessions').select('*').eq('id', req.params.sessionId)
+    .eq('consent_id', req.consent.id).eq('status', 'requested').gt('expires_at', now.toISOString()).maybeSingle();
+  if (!s) throw new HttpError(404, 'Session request is no longer available');
+  const patch = approve ? { status: 'approved', approved_at: now.toISOString() } :
+    { status: 'denied', ended_at: now.toISOString(), ended_by: 'user' };
+  const { data, error } = await db.from('browser_sessions').update(patch).eq('id', s.id).select().single();
+  if (error) throw error;
+  res.json(data);
+}));
+r.post('/:id/sessions/:sessionId/start', consentAuth, wrap(async (req, res) => {
+  const now = new Date();
+  const { data: s } = await db.from('browser_sessions').select('*').eq('id', req.params.sessionId)
+    .eq('consent_id', req.consent.id).eq('status', 'approved').gt('expires_at', now.toISOString()).maybeSingle();
+  if (!s) throw new HttpError(409, 'Session must be approved and unexpired before starting');
+  const expires = new Date(Math.min(new Date(req.consent.allowed_until).getTime(), now.getTime() + 30 * 60_000)).toISOString();
+  const { data, error } = await db.from('browser_sessions').update({ status: 'active', started_at: now.toISOString(), expires_at: expires }).eq('id', s.id).select().single();
+  if (error) throw error;
+  res.json(data);
+}));
+r.post('/:id/sessions/:sessionId/end', consentAuth, wrap(async (req, res) => {
+  const now = new Date().toISOString();
+  const { data: s } = await db.from('browser_sessions').select('id,status').eq('id', req.params.sessionId).eq('consent_id', req.consent.id).maybeSingle();
+  if (!s) throw new HttpError(404, 'Session not found');
+  if (['ended','denied','expired'].includes(s.status)) return res.json(s);
+  const { data, error } = await db.from('browser_sessions').update({ status: 'ended', ended_at: now, ended_by: 'user' }).eq('id', s.id).select().single();
+  if (error) throw error;
+  res.json(data);
+}));
+
 r.post('/:id/revoke', consentAuth, wrap(async (req, res) => {
   const now = new Date().toISOString();
   const { error } = await db.from('browser_consents').update({
