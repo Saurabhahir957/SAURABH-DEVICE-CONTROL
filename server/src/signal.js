@@ -66,6 +66,11 @@ export function attachSignal(server) {
 
   wss.on('connection', ws => {
     let identity = null;
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
+    const heartbeat = setInterval(() => { if (!ws.isAlive) { ws.terminate(); return; } ws.isAlive = false; try { ws.ping(); } catch { ws.terminate(); } }, 15000);
+    heartbeat.unref?.();
+    ws.on('close', () => clearInterval(heartbeat));
     ws.on('message', async raw => {
       let message;
       try { message = JSON.parse(raw.toString()); } catch { ws.close(1008, 'Invalid message'); return; }
@@ -89,6 +94,7 @@ export function attachSignal(server) {
               .eq('id', identity.consent_id).maybeSingle();
             if (!live || live.status !== 'active' || new Date(live.expires_at).getTime() <= Date.now() ||
                 !consent || consent.status !== 'active' || new Date(consent.allowed_until).getTime() <= Date.now()) {
+              await db.from('browser_sessions').update({ status: 'expired', ended_at: current, ended_by: 'system' }).eq('id', identity.session_id).eq('status', 'active');
               endSignalSession(identity.session_id);
               clearInterval(timer);
             }
