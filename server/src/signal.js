@@ -95,10 +95,11 @@ export function attachSignal(server) {
     ws.on('close', async () => {
       if (!identity) return;
       const room = rooms.get(identity.session_id);
-      if (room?.get(identity.role) === ws) room.delete(identity.role);
-      const peer = room?.get(identity.role === 'user' ? 'admin' : 'user');
+      if (room?.get(identity.role) !== ws) return;
+      room.delete(identity.role);
+      const peer = room.get(identity.role === 'user' ? 'admin' : 'user');
       send(peer, { type: 'hangup' });
-      if (!room || room.size === 0) rooms.delete(identity.session_id);
+      if (room.size === 0) rooms.delete(identity.session_id);
       await finishSession(identity.session_id, identity.role).catch(() => {});
     });
     ws.on('error', () => {});
