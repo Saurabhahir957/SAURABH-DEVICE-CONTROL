@@ -172,6 +172,7 @@ export default function Consent() {
       await request('/consent/' + id + '/permissions', token, 'PUT', { permission: session.kind, granted: true });
       const socketUrl = API.replace(/^http/, 'ws') + '/signal';
       let pendingCandidates = [];
+      let offerSent = false;
       const ws = new WebSocket(socketUrl); wsRef.current = ws; stoppingRef.current = false;
       ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', role: 'user', token, consent_id: id, session_id: session.id }));
       ws.onmessage = async event => {
@@ -182,8 +183,11 @@ export default function Consent() {
             mediaStream.getTracks().forEach(track => pc.addTrack(track, mediaStream));
             pc.onicecandidate = e => { if (e.candidate && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ice', candidate: e.candidate })); };
             pc.onconnectionstatechange = () => setConnection('Connection: ' + pc.connectionState);
-            const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
-            ws.send(JSON.stringify({ type: 'offer', description: pc.localDescription }));
+          } else if (msg.type === 'peer-ready' && pcRef.current && !offerSent) {
+            offerSent = true;
+            const offer = await pcRef.current.createOffer();
+            await pcRef.current.setLocalDescription(offer);
+            ws.send(JSON.stringify({ type: 'offer', description: pcRef.current.localDescription }));
           } else if (msg.type === 'answer' && pcRef.current) {
             await pcRef.current.setRemoteDescription(new RTCSessionDescription(msg.description));
             for (const candidate of pendingCandidates) await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
