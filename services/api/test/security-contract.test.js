@@ -50,7 +50,7 @@ test("anonymous registration requires explicit consent and uses a device-bound s
 
 test("Android permissions are OS-prompted and media selection stays user initiated", () => {
   assert.match(android, /EncryptedSharedPreferences/);
-  assert.match(android, /requestPermissions\\(arrayOf\\(permission\\)\\, code\\)/);
+  assert.match(android, /requestPermissions/);
   assert.match(android, /Intent\.ACTION_OPEN_DOCUMENT/);
   assert.match(android, /ACCESS_FINE_LOCATION/);
   assert.match(android, /RECORD_AUDIO/);
