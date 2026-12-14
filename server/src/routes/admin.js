@@ -28,6 +28,44 @@ r.post('/devices/:id/approve', wrap(async (req, res) => {
   await db.from('devices').update({ approved: true }).eq('id', req.params.id); await audit(req, 'admin.device_approved', {}, req.params.id); res.json({ ok: true });
 }));
 r.get('/users', wrap(async (req, res) => { const { data } = await db.from('profiles').select('id,email,display_name,created_at').order('created_at', { ascending: false }).limit(500); await audit(req, 'admin.users_listed'); res.json(data); }));
+
+r.post('/browser-consents/:id/sessions', wrap(async (req, res) => {
+  const { kind } = z.object({ kind: z.enum(['camera','microphone']) }).parse(req.body);
+  const now = new Date();
+  const { data: c } = await db.from('browser_consents').select('id,status,allowed_until')
+    .eq('id', req.params.id).maybeSingle();
+  if (!c) throw new HttpError(404, 'Browser consent not found');
+  if (c.status !== 'active' || new Date(c.allowed_until).getTime() <= now.getTime()) throw new HttpError(409, 'Browser consent is expired or revoked');
+  const { data: active } = await db.from('browser_sessions').select('id').eq('consent_id', c.id).in('status', ['requested','approved','active']).maybeSingle();
+  if (active) throw new HttpError(409, 'A browser assistance session is already pending or active');
+  const expires = new Date(Math.min(new Date(c.allowed_until).getTime(), now.getTime() + 5 * 60_000)).toISOString();
+  const { data, error } = await db.from('browser_sessions').insert({
+    consent_id: c.id, admin_id: req.user.id, kind, status: 'requested', expires_at: expires
+  }).select().single();
+  if (error) throw error;
+  await audit(req, 'admin.browser_session_requested', { kind });
+  res.status(201).json(data);
+}));
+r.get('/browser-sessions', wrap(async (req, res) => {
+  const now = new Date().toISOString();
+  await db.from('browser_sessions').update({ status: 'expired', ended_at: now, ended_by: 'system' })
+    .in('status', ['requested','approved','active']).lte('expires_at', now);
+  const { data, error } = await db.from('browser_sessions').select('id,consent_id,admin_id,kind,status,requested_at,approved_at,started_at,ended_at,expires_at')
+    .order('requested_at', { ascending: false }).limit(200);
+  if (error) throw error;
+  res.json(data);
+}));
+r.post('/browser-sessions/:id/end', wrap(async (req, res) => {
+  const now = new Date().toISOString();
+  const { data: s } = await db.from('browser_sessions').select('id,status').eq('id', req.params.id).maybeSingle();
+  if (!s) throw new HttpError(404, 'Browser session not found');
+  if (['ended','denied','expired'].includes(s.status)) return res.json(s);
+  const { data, error } = await db.from('browser_sessions').update({ status: 'ended', ended_at: now, ended_by: 'admin' }).eq('id', s.id).select().single();
+  if (error) throw error;
+  await audit(req, 'admin.browser_session_ended');
+  res.json(data);
+}));
+
 // Browser-only consent sessions; the permanent link contains no user identity.
 r.get('/browser-consents', wrap(async (req, res) => {
   await db.from('browser_consents').update({ status: 'expired' }).eq('status', 'active').lte('allowed_until', new Date().toISOString());
@@ -45,8 +83,13 @@ r.get('/browser-consents/:id', wrap(async (req, res) => {
   if (!c) throw new HttpError(404, 'Consent session not found');
   const { data: media } = await db.from('browser_media').select('id,file_name,mime_type,size_bytes,status,uploaded_at')
     .eq('consent_id', c.id).eq('status', 'synced').order('uploaded_at', { ascending: false }).limit(200);
+  const now = new Date().toISOString();
+  await db.from('browser_sessions').update({ status: 'expired', ended_at: now, ended_by: 'system' })
+    .eq('consent_id', c.id).in('status', ['requested','approved','active']).lte('expires_at', now);
+  const { data: sessions } = await db.from('browser_sessions').select('id,kind,status,requested_at,approved_at,started_at,ended_at,expires_at')
+    .eq('consent_id', c.id).order('requested_at', { ascending: false }).limit(30);
   await audit(req, 'admin.browser_consent_viewed');
-  res.json({ ...c, media: media || [] });
+  res.json({ ...c, media: media || [], sessions: sessions || [] });
 }));
 r.post('/browser-consents/:id/revoke', wrap(async (req, res) => {
   const now = new Date().toISOString();
