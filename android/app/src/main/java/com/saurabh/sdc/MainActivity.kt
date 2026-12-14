@@ -63,19 +63,19 @@ suspend fun beat(c: Context) {
 @Composable fun Box2(content: @Composable ColumnScope.() -> Unit) = Card(Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = Panel)) { Column(Modifier.padding(14.dp), content = content) }
 
 @Composable fun Root() {
-    when { !Ui.authed -> AuthScreen(); Ui.deviceId == null -> PairScreen(); else -> Tabs() }
+    when { !Ui.authed -> AuthScreen(); else -> Tabs() }
 }
 @Composable fun AuthScreen() {
     var email by remember { mutableStateOf("") }; var pw by remember { mutableStateOf("") }; var err by remember { mutableStateOf("") }; var msg by remember { mutableStateOf("") }
     var reg by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope()
     Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Spacer(Modifier.height(40.dp)); Text("SAURABH DEVICE CONTROL", style = MaterialTheme.typography.headlineMedium); Text(if (reg) "Create account" else "Log in")
+        Spacer(Modifier.height(40.dp)); Text("SAURABH DEVICE CONTROL", style = MaterialTheme.typography.headlineMedium); Text(if (reg) "Create owner account" else "Owner sign in")
         OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(pw, { pw = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         if (reg) Text("10+ characters with upper case, lower case and a number. Creating an account gives no one access to this phone.", style = MaterialTheme.typography.bodySmall)
         Err(err); if (msg.isNotBlank()) Text(msg, color = Color(0xFF2FD49A))
-        Button(enabled = !busy, onClick = { busy = true; err = ""; scope.launch { try { if (reg) msg = bg { Api.register(email.trim(), pw) } else { bg { Api.login(email.trim(), pw) }; Ui.authed = true } } catch (e: Exception) { err = e.message ?: "Failed" }; busy = false } }) { Text(if (reg) "Create account" else "Log in") }
-        TextButton(onClick = { reg = !reg; err = ""; msg = "" }) { Text(if (reg) "I already have an account" else "Create account") }
+        Button(enabled = !busy, onClick = { busy = true; err = ""; scope.launch { try { if (reg) msg = bg { Api.register(email.trim(), pw) } else { bg { Api.login(email.trim(), pw) }; Ui.authed = true } } catch (e: Exception) { err = e.message ?: "Failed" }; busy = false } }) { Text(if (reg) "Create owner account" else "Owner sign in") }
+        TextButton(onClick = { reg = !reg; err = ""; msg = "" }) { Text(if (reg) "Back to sign in" else "Create owner account") }
     }
 }
 @Composable fun PairScreen() {
