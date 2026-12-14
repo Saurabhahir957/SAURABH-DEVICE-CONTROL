@@ -6,6 +6,12 @@ const hex=(b:Uint8Array)=>Array.from(b).map(x=>x.toString(16).padStart(2,"0")).j
 const hash=async(v:string)=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))));
 const allowed=new Set(["camera","microphone","location","media","notifications"]);
 const statusAllowed=new Set(["granted","denied","revoked","limited","unavailable"]);
+const windows=new Map<string,{start:number,count:number}>();
+function rateAllowed(key:string,limit:number,period:number){
+ const now=Date.now(), old=windows.get(key);
+ if(!old||now-old.start>=period){windows.set(key,{start:now,count:1});return true;}
+ old.count+=1;return old.count<=limit;
+}
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
  if(req.method!=="POST") return json({error:"Method not allowed"},405);
@@ -13,7 +19,9 @@ Deno.serve(async(req)=>{
  const db=createClient(url,key,{auth:{persistSession:false}});
  try {
   const body=await req.json();
+  const ip=req.headers.get("cf-connecting-ip")||req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()||"unknown";
   if(body.action==="register"){
+   if(!rateAllowed("register:"+ip,8,15*60*1000)) return json({error:"Too many registration attempts. Try again later."},429);
    if(body.consent_confirmed!==true || typeof body.installation_id!=="string" || typeof body.device_name!=="string" || body.device_name.trim().length<1 || body.device_name.length>100) return json({error:"Explicit device consent and valid device details are required."},400);
    const installationId=body.installation_id;
    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installationId)) return json({error:"Invalid installation identifier."},400);
@@ -28,6 +36,7 @@ Deno.serve(async(req)=>{
   }
   if(body.action==="permission"){
    const id=req.headers.get("x-sdc-device-id")||"";
+   if(!rateAllowed("permission:"+id,90,60*1000)) return json({error:"Too many permission updates. Try again shortly."},429);
    const token=req.headers.get("x-sdc-device-token")||"";
    if(!id||token.length<32) return json({error:"Device credential required."},401);
    const {data:cred}=await db.from("sdc_consent_device_credentials").select("device_id").eq("device_id",id).eq("token_hash",await hash(token)).is("revoked_at",null).maybeSingle();
