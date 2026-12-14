@@ -161,6 +161,17 @@ app.post("/api/v1/pairing/claim", rateLimit({ windowMs: 5 * 60_000, limit: 5, st
   res.status(201).json({ device, device_token: deviceToken, warning: "Save this device token securely. It is shown only once." });
 });
 
+app.post("/api/v1/devices/:id/heartbeat", requireDevice, async (req, res) => {
+  if (req.params.id !== req.deviceId) return res.status(403).json({ error: "Device credential mismatch." });
+  const { data, error } = await req.supabase.from("devices")
+    .update({ status: "online", last_seen_at: new Date().toISOString() })
+    .eq("id", req.deviceId).eq("owner_id", req.user.id)
+    .neq("status", "revoked")
+    .select("id,status,last_seen_at").maybeSingle();
+  if (error || !data) return res.status(404).json({ error: "Device is revoked or unavailable." });
+  res.json({ device: data });
+});
+
 app.post("/api/v1/devices/:id/revoke", requireUser, async (req, res) => {
   const { data, error } = await req.supabase.rpc("revoke_sdc_device", { p_device_id: req.params.id });
   if (error || data !== true) return res.status(400).json({ error: "Device could not be revoked or was already revoked." });
