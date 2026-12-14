@@ -107,7 +107,7 @@ class MainActivity : Activity() {
         if(!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()){show("Enter a valid email address.");return}
         saveEmail(e)
         background {
-            request("POST",prefs.getString("supabase_url",defaultSupabaseUrl)!!.trimEnd("/")+"/auth/v1/otp",
+            request("POST",prefs.getString("supabase_url",defaultSupabaseUrl)!!.trimEnd('/')+"/auth/v1/otp",
                 JSONObject().put("email",e).put("create_user",true))
             runOnUiThread { otpCode.visibility=android.view.View.VISIBLE }
             "If email delivery is configured, a 6-digit sign-in code has been sent. Enter the latest code."
@@ -121,7 +121,7 @@ class MainActivity : Activity() {
             show("Enter your email and the 6-digit code.");return
         }
         background {
-            val result=request("POST",prefs.getString("supabase_url",defaultSupabaseUrl)!!.trimEnd("/")+"/auth/v1/verify",
+            val result=request("POST",prefs.getString("supabase_url",defaultSupabaseUrl)!!.trimEnd('/')+"/auth/v1/verify",
                 JSONObject().put("email",e).put("token",code).put("type","email"))
             val token=result.optString("access_token")
             if(token.isBlank()) throw Exception("Code verified but no session was returned. Request a new code.")
