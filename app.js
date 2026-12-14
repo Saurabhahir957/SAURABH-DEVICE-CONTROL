@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const titles={overview:"Overview",devices:"My devices",sessions:"Assistance sessions",media:"Authorized media",activity:"Activity log",account:"Account & settings",admin:"Admin console",notifications:"Notifications"};
 let sbClient=null,apiBase="",currentUser=null,isAdmin=false;
-const DEFAULT_CONFIG={url:"https://ulijbhqzcmlhamxzpzwo.sbClient.co",key:"sb_publishable_0ii8fwRxVb2EpFtx-dxH5g_AmegMZY5",api:"https://sdc-api-nofs.onrender.com"};
+const DEFAULT_CONFIG={url:"https://ulijbhqzcmlhamxzpzwo.supabase.co",key:"sb_publishable_0ii8fwRxVb2EpFtx-dxH5g_AmegMZY5",api:"https://sdc-api-nofs.onrender.com"};
 const getConfig=()=>{try{const saved=JSON.parse(localStorage.getItem("sdc_config")||"{}");return {url:String(saved.url||"").trim()||DEFAULT_CONFIG.url,key:String(saved.key||"").trim()||DEFAULT_CONFIG.key,api:String(saved.api||"").trim()||DEFAULT_CONFIG.api}}catch{return {...DEFAULT_CONFIG}}};
 function configReady(){const c=getConfig();return !!(c.url&&c.key&&c.api)}
 function connect(){const c=getConfig();if(!configReady())return false;if(!window.supabase){const n=$("configNotice");n.textContent="The sign-in service library did not load. Check your connection and reload this page.";n.classList.remove("hidden");return false}try{sbClient=window.supabase.createClient(c.url,c.key);apiBase=c.api.replace(/\/$/,"");$("configNotice").classList.add("hidden");return true}catch(e){message("authMessage","Could not initialize sign-in: "+e.message,true);return false}}
