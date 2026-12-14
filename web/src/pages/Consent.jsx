@@ -43,6 +43,9 @@ export default function Consent() {
   const pcRef = useRef(null);
   const wsRef = useRef(null);
   const stoppingRef = useRef(false);
+  const activeSessionRef = useRef(null);
+  const idRef = useRef(id);
+  const tokenRef = useRef(token);
 
   const clearLocal = () => {
     sessionStorage.removeItem(ID_KEY); sessionStorage.removeItem(TOKEN_KEY);
@@ -58,6 +61,7 @@ export default function Consent() {
     setSessions(data);
   };
 
+  useEffect(() => { activeSessionRef.current = activeSession; idRef.current = id; tokenRef.current = token; }, [activeSession, id, token]);
   useEffect(() => {
     if (!id || !token) return;
     load().catch(e => { setError(e.message); clearLocal(); });
@@ -81,8 +85,8 @@ export default function Consent() {
       stoppingRef.current = true;
       if (wsRef.current?.readyState === WebSocket.OPEN) {
         try { wsRef.current.send(JSON.stringify({ type: 'hangup' })); } catch {}
-      } else if (activeSession && id && token) {
-        fetch(API + '/consent/' + id + '/sessions/' + activeSession.id + '/end', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, keepalive: true }).catch(() => {});
+      } else if (activeSessionRef.current && idRef.current && tokenRef.current) {
+        fetch(API + '/consent/' + idRef.current + '/sessions/' + activeSessionRef.current.id + '/end', { method: 'POST', headers: { Authorization: 'Bearer ' + tokenRef.current }, keepalive: true }).catch(() => {});
       }
       if (pcRef.current) { try { pcRef.current.close(); } catch {} pcRef.current = null; }
       if (streamRef.current) { streamRef.current.getTracks().forEach(t => t.stop()); streamRef.current = null; }
