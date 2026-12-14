@@ -88,29 +88,6 @@ async function init() {
     status(error.message, true);
   }
 }
-$("loginForm").addEventListener("submit", async event => {
-  event.preventDefault();
-  const email = $("email").value.trim();
-  const password = $("password").value;
-  if (!email || !password) return status("Enter your administrator email and password.", true);
-  $("loginButton").disabled = true;
-  status("Checking administrator credentials…");
-  try {
-    const { error } = await client.auth.signInWithPassword({ email, password });
-    if (error) throw error;
-    await loadAdmin();
-  } catch (error) {
-    status(error.message || "Administrator sign-in failed.", true);
-  } finally {
-    $("loginButton").disabled = false;
-  }
-});
-$("resetButton").addEventListener("click", async () => {
-  const email = $("email").value.trim();
-  if (!email) return status("Enter your admin email first.", true);
-  const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-  status(error ? error.message : "If the account exists, a password reset email has been sent.", !!error);
-});
 $("refreshButton").addEventListener("click", loadAdmin);
 $("logoutButton").addEventListener("click", async () => {
   await client.auth.signOut();
