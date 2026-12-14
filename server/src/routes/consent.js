@@ -1,0 +1,60 @@
+import { Router } from 'express';
+import { randomBytes, createHash } from 'node:crypto';
+import { z } from 'zod';
+import { db } from '../db.js';
+import { wrap, requireAuth, HttpError } from '../middleware.js';
+
+export const r = Router();
+const hash = (value) => createHash('sha256').update(value).digest('hex');
+const capabilities = ['location_once', 'selected_media', 'camera_live', 'microphone_live'];
+const capabilitySchema = z.array(z.enum(capabilities)).min(1).max(4);
+
+r.post('/', requireAuth, wrap(async (req, res) => {
+  const body = z.object({
+    purpose: z.string().trim().min(5).max(180),
+    requested: capabilitySchema,
+    duration_minutes: z.number().int().min(1).max(30)
+  }).parse(req.body);
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+  const { data, error } = await db.from('consent_requests').insert({
+    owner_id: req.user.id, owner_label: String(req.user.user_metadata?.display_name || 'Device owner').slice(0, 60),
+    token_hash: hash(token), purpose: body.purpose, requested: [...new Set(body.requested)],
+    duration_minutes: body.duration_minutes, expires_at: expiresAt
+  }).select('id,expires_at').single();
+  if (error) throw error;
+  res.status(201).json({ id: data.id, token, expires_at: data.expires_at, url: `${process.env.PUBLIC_WEB_URL || ''}/#/consent/${token}` });
+}));
+
+r.get('/mine', requireAuth, wrap(async (req, res) => {
+  const { data, error } = await db.from('consent_requests')
+    .select('id,purpose,requested,duration_minutes,status,created_at,expires_at,decided_at,approved')
+    .eq('owner_id', req.user.id).order('created_at', { ascending: false }).limit(50);
+  if (error) throw error;
+  res.json(data || []);
+}));
+
+r.get('/:token', wrap(async (req, res) => {
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(req.params.token)) throw new HttpError(404, 'Consent request not found');
+  const { data, error } = await db.from('consent_requests')
+    .select('owner_label,purpose,requested,duration_minutes,status,expires_at')
+    .eq('token_hash', hash(req.params.token)).maybeSingle();
+  if (error) throw error;
+  if (!data || new Date(data.expires_at).getTime() <= Date.now() || data.status !== 'pending') throw new HttpError(410, 'This consent link has expired or was already answered');
+  res.set('Cache-Control', 'no-store');
+  res.json(data);
+}));
+
+r.post('/:token/respond', wrap(async (req, res) => {
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(req.params.token)) throw new HttpError(404, 'Consent request not found');
+  const body = z.object({ decision: z.enum(['approved','denied']), approved: capabilitySchema.optional() }).parse(req.body);
+  const approved = body.decision === 'approved' ? [...new Set(body.approved || [])] : [];
+  const { data, error } = await db.from('consent_requests').update({
+    status: body.decision, approved, decided_at: new Date().toISOString()
+  }).eq('token_hash', hash(req.params.token)).eq('status', 'pending')
+    .gt('expires_at', new Date().toISOString()).select('id,status,approved').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new HttpError(410, 'This consent link has expired or was already answered');
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, status: data.status, approved: data.approved });
+}));
