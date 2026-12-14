@@ -106,7 +106,7 @@ app.post("/api/v1/devices", requireUser, async (req, res) => {
   res.status(201).json({ device: data });
 });
 
-app.post("/api/v1/pairing-codes", requireUser, async (req, res) => {
+app.post("/api/v1/pairing-codes", rateLimit({ windowMs: 5 * 60_000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false }), requireUser, async (req, res) => {
   const raw = String(randomInt(1_000_000_000, 10_000_000_000));
   const tokenHash = createHash("sha256").update(raw).digest("hex");
   const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
