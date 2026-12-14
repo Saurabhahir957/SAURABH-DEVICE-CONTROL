@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+const API = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/$/, '');
 const ID_KEY = 'sdc.consent.id';
 const TOKEN_KEY = 'sdc.consent.token';
 
@@ -16,7 +16,7 @@ async function request(path, token, method = 'GET', body) {
   if (!response.ok) throw new Error(data.error || 'Request failed (' + response.status + ')');
   return data;
 }
-const fmt = (ms) => {
+const fmt = ms => {
   if (ms <= 0) return 'Expired';
   const s = Math.floor(ms / 1000);
   return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm ' + (s % 60) + 's';
@@ -33,32 +33,68 @@ export default function Consent() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [uploaded, setUploaded] = useState([]);
+  const [sessions, setSessions] = useState([]);
+  const [activeSession, setActiveSession] = useState(null);
+  const [stream, setStream] = useState(null);
+  const [connection, setConnection] = useState('Not connected');
   const fileRef = useRef(null);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const pcRef = useRef(null);
+  const wsRef = useRef(null);
+  const stoppingRef = useRef(false);
 
   const clearLocal = () => {
     sessionStorage.removeItem(ID_KEY); sessionStorage.removeItem(TOKEN_KEY);
-    setId(''); setToken(''); setConsent(null); setUploaded([]);
+    setId(''); setToken(''); setConsent(null); setUploaded([]); setSessions([]);
   };
   const load = async (cId = id, cToken = token) => {
     const data = await request('/consent/' + cId, cToken);
     setConsent(data);
   };
+  const refreshSessions = async () => {
+    if (!id || !token) return;
+    const data = await request('/consent/' + id + '/sessions', token);
+    setSessions(data);
+  };
+
   useEffect(() => {
     if (!id || !token) return;
     load().catch(e => { setError(e.message); clearLocal(); });
+    refreshSessions().catch(e => setError(e.message));
   }, []);
   useEffect(() => {
     if (!consent?.allowed_until) return;
     const tick = () => setRemaining(fmt(new Date(consent.allowed_until).getTime() - Date.now()));
     tick(); const t = window.setInterval(tick, 1000); return () => window.clearInterval(t);
   }, [consent?.allowed_until]);
+  useEffect(() => {
+    if (!id || !token) return;
+    const timer = window.setInterval(() => refreshSessions().catch(e => setError(e.message)), 2500);
+    return () => window.clearInterval(timer);
+  }, [id, token]);
+  useEffect(() => {
+    if (videoRef.current && stream) videoRef.current.srcObject = stream;
+  }, [stream]);
+  useEffect(() => {
+    const onPageHide = () => {
+      stoppingRef.current = true;
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        try { wsRef.current.send(JSON.stringify({ type: 'hangup' })); } catch {}
+      }
+      if (pcRef.current) { try { pcRef.current.close(); } catch {} pcRef.current = null; }
+      if (streamRef.current) { streamRef.current.getTracks().forEach(t => t.stop()); streamRef.current = null; }
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, []);
 
   const start = async () => {
     setBusy(true); setError(''); setMessage('');
     try {
       const data = await request('/consent/enroll', null, 'POST', { duration_minutes: duration, device_name: deviceName });
       sessionStorage.setItem(ID_KEY, data.id); sessionStorage.setItem(TOKEN_KEY, data.token);
-      setId(data.id); setToken(data.token); setConsent(data); setMessage('Consent window created. Choose only the permissions and files you want to share.');
+      setId(data.id); setToken(data.token); setConsent(data); setMessage('Consent window created. Choose only what you want to share.');
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
 
@@ -83,21 +119,107 @@ export default function Consent() {
   const upload = async files => {
     if (!files?.length) return;
     setBusy(true); setError(''); setMessage('Uploading the files you selected…');
-    const done = [];
     try {
       for (const file of files) {
         const meta = await request('/consent/' + id + '/media', token, 'POST', {
           file_name: file.name, mime_type: file.type, size_bytes: file.size
         });
         await request(meta.upload_path, token, 'PUT', file);
-        done.push(file.name); setUploaded(v => [...v, file.name]);
+        setUploaded(v => [...v, file.name]);
       }
-      setMessage(done.length + ' selected file(s) shared successfully.');
+      setMessage(files.length + ' selected file(s) shared successfully.');
     } catch (e) { setError(e.message); }
     finally { setBusy(false); if (fileRef.current) fileRef.current.value = ''; }
   };
 
+  const decideSession = async (session, approve) => {
+    setBusy(true); setError('');
+    try {
+      await request('/consent/' + id + '/sessions/' + session.id + '/approve', token, 'POST', { approve });
+      await refreshSessions();
+      setMessage(approve ? 'Request approved. Tap Start when you are ready; the browser will ask for camera/microphone permission.' : 'Request denied. No media session started.');
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const cleanupLocal = () => {
+    if (pcRef.current) { try { pcRef.current.close(); } catch {} pcRef.current = null; }
+    if (streamRef.current) { streamRef.current.getTracks().forEach(t => t.stop()); streamRef.current = null; }
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setStream(null); setActiveSession(null);
+  };
+
+  const startLiveSession = async session => {
+    setError(''); setMessage('');
+    if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
+      setError('This browser does not support secure live camera/microphone sessions. Open the HTTPS link in a supported browser.');
+      return;
+    }
+    const constraints = session.kind === 'camera' ? { video: { facingMode: 'user' }, audio: false } : { audio: true, video: false };
+    setBusy(true); setConnection('Waiting for browser permission…');
+    try {
+      // Request media immediately from this tap so the browser permission prompt remains user-initiated.
+      const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+      streamRef.current = mediaStream; setStream(mediaStream);
+      const active = await request('/consent/' + id + '/sessions/' + session.id + '/start', token, 'POST', {});
+      setActiveSession(active);
+      await request('/consent/' + id + '/permissions', token, 'PUT', { permission: session.kind, granted: true });
+      const socketUrl = API.replace(/^http/, 'ws') + '/signal';
+      const ws = new WebSocket(socketUrl); wsRef.current = ws; stoppingRef.current = false;
+      ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', role: 'user', token, consent_id: id, session_id: session.id }));
+      ws.onmessage = async event => {
+        let msg; try { msg = JSON.parse(event.data); } catch { return; }
+        try {
+          if (msg.type === 'ready') {
+            const pc = new RTCPeerConnection({ iceServers: msg.iceServers || [] }); pcRef.current = pc;
+            mediaStream.getTracks().forEach(track => pc.addTrack(track, mediaStream));
+            pc.onicecandidate = e => { if (e.candidate && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ice', candidate: e.candidate })); };
+            pc.onconnectionstatechange = () => setConnection('Connection: ' + pc.connectionState);
+            const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+            ws.send(JSON.stringify({ type: 'offer', description: pc.localDescription }));
+          } else if (msg.type === 'answer' && pcRef.current) {
+            await pcRef.current.setRemoteDescription(new RTCSessionDescription(msg.description));
+          } else if (msg.type === 'ice' && pcRef.current && msg.candidate) {
+            await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.candidate));
+          } else if (msg.type === 'hangup') {
+            setConnection('Session ended by the other participant.');
+            cleanupLocal();
+            refreshSessions().catch(() => {});
+          }
+        } catch (e) { setError(e.message || 'Live connection failed.'); }
+      };
+      ws.onerror = () => setError('Live connection could not be established. Check network connectivity and TURN configuration.');
+      ws.onclose = () => {
+        if (!stoppingRef.current) {
+          cleanupLocal();
+          request('/consent/' + id + '/sessions/' + session.id + '/end', token, 'POST', {}).catch(() => {});
+          setConnection('Session disconnected.');
+        }
+      };
+      setMessage('Live session is active. Keep this page open; the camera/microphone indicator remains visible.');
+    } catch (e) {
+      cleanupLocal();
+      setError(e.message || 'Could not start the live session.');
+      setConnection('Not connected');
+    } finally { setBusy(false); }
+  };
+
+  const stopLiveSession = async () => {
+    if (!activeSession) { cleanupLocal(); return; }
+    const session = activeSession; stoppingRef.current = true;
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      try { wsRef.current.send(JSON.stringify({ type: 'hangup' })); } catch {}
+    }
+    if (wsRef.current) { try { wsRef.current.close(); } catch {} wsRef.current = null; }
+    cleanupLocal(); setConnection('Session stopped by you.');
+    await request('/consent/' + id + '/sessions/' + session.id + '/end', token, 'POST', {}).catch(() => {});
+    await request('/consent/' + id + '/permissions', token, 'PUT', { permission: session.kind, granted: false }).catch(() => {});
+    await refreshSessions().catch(() => {});
+    setMessage('You ended the live session.');
+  };
+
   const revoke = async () => {
+    if (activeSession) await stopLiveSession();
     setBusy(true); setError('');
     try { await request('/consent/' + id + '/revoke', token, 'POST', {}); clearLocal(); setMessage('Thank you. Your sharing permission has been revoked.'); }
     catch (e) { setError(e.message); }
@@ -126,12 +248,11 @@ export default function Consent() {
       </> : <>
         <div className="consent-timer"><span>Time remaining</span><strong>{remaining}</strong><small>Expires {new Date(consent.allowed_until).toLocaleString()}</small></div>
         <div className="consent-option">
-          <div><strong>Photos and videos</strong><p>Choose all items in the phone picker, if it offers that option, or select only specific files.</p></div>
+          <div><strong>Photos and videos</strong><p>Open your phone's picker. Choose Select all if your picker offers it, or choose only specific items. The browser cannot silently scan your gallery.</p></div>
           {!consent.permissions?.media
             ? <button className="consent-secondary" disabled={busy} onClick={() => grant('media', true)}>Allow selected media</button>
             : <div className="consent-actions">
-                <button className="consent-secondary" disabled={busy} onClick={() => fileRef.current?.click()}>Select all in picker</button>
-                <button className="consent-secondary" disabled={busy} onClick={() => fileRef.current?.click()}>Choose specific</button>
+                <button className="consent-secondary" disabled={busy} onClick={() => fileRef.current?.click()}>Open gallery picker</button>
                 <button className="consent-link" disabled={busy} onClick={() => grant('media', false)}>Turn off</button>
               </div>}
         </div>
@@ -143,11 +264,26 @@ export default function Consent() {
         </div>
         {consent.permissions?.location_data && <p className="consent-note">Location shared: {Number(consent.permissions.location_data.latitude).toFixed(5)}, {Number(consent.permissions.location_data.longitude).toFixed(5)}</p>}
         <div className="consent-option">
-          <div><strong>Camera and microphone</strong><p>These require a separate visible live-session request and your approval each time. They are not enabled by this duration setting.</p></div>
-          <span className="consent-status">Separate approval required</span>
+          <div><strong>Camera and microphone</strong><p>Admin requests one session. You approve or deny it, then tap Start. The browser asks for the relevant OS permission and shows a live indicator. Stop or revoke at any time.</p></div>
+          <span className="consent-status">Separate approval each session</span>
         </div>
+        {sessions.filter(s => ['requested','approved','active'].includes(s.status)).map(s => <div className="consent-session" key={s.id}>
+          <strong>{s.kind.toUpperCase()} request · {s.status}</strong>
+          <small>Expires {new Date(s.expires_at).toLocaleTimeString()}</small>
+          {s.status === 'requested' && <div className="consent-actions">
+            <button className="consent-secondary" disabled={busy} onClick={() => decideSession(s, true)}>Approve</button>
+            <button className="consent-link" disabled={busy} onClick={() => decideSession(s, false)}>Deny</button>
+          </div>}
+          {s.status === 'approved' && <button className="consent-secondary" disabled={busy} onClick={() => startLiveSession(s)}>Start {s.kind} session</button>}
+          {s.status === 'active' && <div>
+            <p className="consent-live">● {s.kind} session active · {connection}</p>
+            {activeSession?.id === s.id && s.kind === 'camera' && <video ref={videoRef} className="consent-preview" autoPlay muted playsInline />}
+            {activeSession?.id === s.id && s.kind === 'microphone' && <p className="consent-live">Microphone is active. This page must remain open.</p>}
+            {activeSession?.id === s.id && <button className="consent-danger" disabled={busy} onClick={stopLiveSession}>Stop live session</button>}
+          </div>}
+        </div>)}
         <button className="consent-danger" disabled={busy} onClick={revoke}>Revoke all sharing and finish</button>
-        <p className="consent-note">Closing this page ends the browser session on your side; the server also enforces the expiry time. The consent token is tab-scoped.</p>
+        <p className="consent-note">Closing this page stops live camera/microphone sharing. The server also enforces expiry and revocation.</p>
       </>}
     </section>
     <footer className="consent-footer">SAURABH DEVICE CONTROL · Consent can be withdrawn at any time</footer>
