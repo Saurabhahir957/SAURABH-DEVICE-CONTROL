@@ -67,7 +67,7 @@ class MainActivity : Activity() {
         root.addView(button("Check assistance requests"){loadSessions()})
         root.addView(button("Check notifications"){loadNotifications()})
         root.addView(button("Open Android app permissions"){startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))})
-        root.addView(button("Sign out"){prefs.edit().remove("access_token").remove("refresh_token").apply();show("Signed out. This phone remains registered to your account; sign in again to manage it.")})
+        root.addView(button("Sign out"){stopService(Intent(this,CompanionService::class.java));prefs.edit().remove("access_token").remove("refresh_token").apply();show("Signed out. Background connection stopped.")})
         root.addView(TextView(this).apply { text="SDC never records or uploads in the background. Media sync requires choosing each file here. Every future camera or screen-sharing session must be visibly approved on this device and use Android's system prompts."; textSize=12f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,24,0,10) })
         setContentView(scroll)
         deviceId=prefs.getString("device_id",null)
@@ -188,19 +188,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun sendHeartbeat() {
-        val token=prefs.getString("access_token",null) ?: return
-        val id=prefs.getString("device_id",null) ?: return
-        val deviceToken=prefs.getString("device_token",null) ?: return
-        background {
-            request("POST",prefs.getString("api_url",defaultApiUrl)+"/api/v1/devices/$id/heartbeat",JSONObject(),token,false,true)
-            "Companion connected. Last-seen status updated."
-        }
+    private fun startCompanionService() {
+        if (prefs.getString("access_token",null).isNullOrBlank() ||
+            prefs.getString("device_id",null).isNullOrBlank() ||
+            prefs.getString("device_token",null).isNullOrBlank()) return
+        val intent=Intent(this,CompanionService::class.java)
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
     }
 
     override fun onResume() {
         super.onResume()
-        if (::prefs.isInitialized) sendHeartbeat()
+        if(::prefs.isInitialized) startCompanionService()
     }
 
     private fun refreshPermissionStatus(){val camera=checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;show("Camera permission: "+if(camera)"Granted" else "Not granted")}
