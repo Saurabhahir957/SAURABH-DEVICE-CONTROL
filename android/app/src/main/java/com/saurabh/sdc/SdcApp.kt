@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.*
 class SdcApp : Application() {
     override fun onCreate() {
-        super.onCreate(); Store.init(this); Ui.authed = Store.access != null; Ui.deviceId = Store.deviceId
+        super.onCreate(); Store.init(this); Ui.authed = Store.ownerToken != null; Ui.deviceId = Store.deviceId
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(CH_SESSION, "Assistance sessions", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CH_SYNC, "Media sync", NotificationManager.IMPORTANCE_LOW))
