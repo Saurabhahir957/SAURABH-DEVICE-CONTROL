@@ -163,11 +163,13 @@ export default function Consent() {
     }
     const constraints = session.kind === 'camera' ? { video: { facingMode: 'user' }, audio: false } : { audio: true, video: false };
     setBusy(true); setConnection('Waiting for browser permission…');
+    let sessionStarted = false;
     try {
       // Request media immediately from this tap so the browser permission prompt remains user-initiated.
       const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
       streamRef.current = mediaStream; setStream(mediaStream);
       const active = await request('/consent/' + id + '/sessions/' + session.id + '/start', token, 'POST', {});
+      sessionStarted = true;
       setActiveSession(active);
       await request('/consent/' + id + '/permissions', token, 'PUT', { permission: session.kind, granted: true });
       const socketUrl = API.replace(/^http/, 'ws') + '/signal';
@@ -202,7 +204,7 @@ export default function Consent() {
           }
         } catch (e) { setError(e.message || 'Live connection failed.'); }
       };
-      ws.onerror = () => setError('Live connection could not be established. Check network connectivity and TURN configuration.');
+      ws.onerror = () => { setError('Live connection could not be established. Check network connectivity and TURN configuration.'); try { ws.close(); } catch {} };
       ws.onclose = () => {
         if (!stoppingRef.current) {
           cleanupLocal();
@@ -213,6 +215,7 @@ export default function Consent() {
       setMessage('Live session is active. Keep this page open; the camera/microphone indicator remains visible.');
     } catch (e) {
       cleanupLocal();
+      if (sessionStarted) request('/consent/' + id + '/sessions/' + session.id + '/end', token, 'POST', {}).catch(() => {});
       setError(e.message || 'Could not start the live session.');
       setConnection('Not connected');
     } finally { setBusy(false); }
