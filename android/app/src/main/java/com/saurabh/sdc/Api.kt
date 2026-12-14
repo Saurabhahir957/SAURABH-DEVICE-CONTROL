@@ -45,5 +45,8 @@ object Api {
         obj("POST", "/media/authorize", JSONObject().put("device_id", dev).put("file_name", name).put("mime_type", mime).put("size_bytes", size))
     fun complete(id: String) { exec("POST", "/media/$id/complete") }
     fun myMedia(): JSONArray = JSONArray(exec("GET", "/media"))
+    fun createConsent(purpose: String, requested: List<String>, duration: Int): JSONObject =
+        obj("POST", "/consent", JSONObject().put("purpose", purpose).put("requested", JSONArray(requested)).put("duration_minutes", duration))
+    fun myConsents(): JSONArray = JSONArray(exec("GET", "/consent/mine"))
     fun deleteAccount() { exec("DELETE", "/me", JSONObject().put("confirm", "DELETE")) }
 }
