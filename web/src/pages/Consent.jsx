@@ -67,6 +67,8 @@ export default function Consent() {
     if (!id || !token) return;
     load().catch(e => { setError(e.message); clearLocal(); });
     refreshSessions().catch(e => setError(e.message));
+    const consentTimer = window.setInterval(() => load().catch(() => { setError('This consent window has expired or been revoked.'); clearLocal(); }), 5000);
+    return () => window.clearInterval(consentTimer);
   }, []);
   useEffect(() => {
     if (!consent?.allowed_until) return;
