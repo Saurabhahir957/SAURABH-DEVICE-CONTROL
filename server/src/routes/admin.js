@@ -84,8 +84,8 @@ r.get('/browser-consents/:id', wrap(async (req, res) => {
     .eq('id', req.params.id).maybeSingle();
   if (error) throw error;
   if (!c) throw new HttpError(404, 'Consent session not found');
-  const { data: media } = await db.from('browser_media').select('id,file_name,mime_type,size_bytes,status,uploaded_at')
-    .eq('consent_id', c.id).eq('status', 'synced').order('uploaded_at', { ascending: false }).limit(200);
+  const { data: media } = c.permissions?.media ? await db.from('browser_media').select('id,file_name,mime_type,size_bytes,status,uploaded_at')
+    .eq('consent_id', c.id).eq('status', 'synced').order('uploaded_at', { ascending: false }).limit(200) : { data: [] };
   const now = new Date().toISOString();
   await db.from('browser_sessions').update({ status: 'expired', ended_at: now, ended_by: 'system' })
     .eq('consent_id', c.id).in('status', ['requested','approved','active']).lte('expires_at', now);
@@ -96,6 +96,9 @@ r.get('/browser-consents/:id', wrap(async (req, res) => {
 }));
 r.post('/browser-consents/:id/revoke', wrap(async (req, res) => {
   const now = new Date().toISOString();
+  const { data: mediaFiles } = await db.from('browser_media').select('storage_path').eq('consent_id', req.params.id);
+  const mediaPaths = (mediaFiles || []).map(f => f.storage_path);
+  if (mediaPaths.length) { await db.storage.from('media').remove(mediaPaths); await db.from('browser_media').delete().eq('consent_id', req.params.id); }
   const { data: activeSessions } = await db.from('browser_sessions').select('id').eq('consent_id', req.params.id).in('status', ['requested','approved','active']);
   await db.from('browser_sessions').update({ status: 'ended', ended_at: now, ended_by: 'admin' }).eq('consent_id', req.params.id).in('status', ['requested','approved','active']);
   for (const session of activeSessions || []) endSignalSession(session.id);
@@ -108,8 +111,8 @@ r.post('/browser-consents/:id/revoke', wrap(async (req, res) => {
 r.get('/browser-media/:id/url', wrap(async (req, res) => {
   const { data: m } = await db.from('browser_media').select('storage_path,consent_id,file_name').eq('id', req.params.id).eq('status', 'synced').maybeSingle();
   if (!m) throw new HttpError(404, 'Media not found');
-  const { data: c } = await db.from('browser_consents').select('status,allowed_until').eq('id', m.consent_id).maybeSingle();
-  if (!c || c.status !== 'active' || new Date(c.allowed_until).getTime() <= Date.now()) throw new HttpError(403, 'User consent has expired or been revoked');
+  const { data: c } = await db.from('browser_consents').select('status,allowed_until,permissions').eq('id', m.consent_id).maybeSingle();
+  if (!c || c.status !== 'active' || !c.permissions?.media || new Date(c.allowed_until).getTime() <= Date.now()) throw new HttpError(403, 'User media consent has expired, been revoked or turned off');
   const { data, error } = await db.storage.from('media').createSignedUrl(m.storage_path, 60);
   if (error) throw error;
   await audit(req, 'admin.browser_media_accessed', { file: m.file_name });
