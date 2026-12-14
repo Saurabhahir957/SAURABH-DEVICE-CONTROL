@@ -23,7 +23,7 @@ r.post('/', requireAuth, wrap(async (req, res) => {
     duration_minutes: body.duration_minutes, expires_at: expiresAt
   }).select('id,expires_at').single();
   if (error) throw error;
-  res.status(201).json({ id: data.id, token, expires_at: data.expires_at, url: `${process.env.PUBLIC_WEB_URL || ''}/#/consent/${token}` });
+  res.status(201).json({ id: data.id, token, expires_at: data.expires_at, ...(process.env.PUBLIC_WEB_URL ? { url: `${process.env.PUBLIC_WEB_URL.replace(/\\/$/, '')}/#/consent/${token}` } : {}) });
 }));
 
 r.get('/mine', requireAuth, wrap(async (req, res) => {
