@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text="After you sign in, this phone registers to your account automatically and appears in your SDC website device list. No pairing code is needed."; textSize=12f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,4,0,12) })
         root.addView(label("Owner-controlled permissions"))
         root.addView(button("Request camera permission"){requestPermissions(arrayOf(Manifest.permission.CAMERA),410)})
-        root.addView(button("Choose media to sync"){if(deviceId==null) show("Pair this device first.") else { val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="*/*"; putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime")); addCategory(Intent.CATEGORY_OPENABLE) }; startActivityForResult(i,mediaPicker) }})
+        root.addView(button("Choose media to sync"){if(deviceId==null) show("Sign in to register this phone first.") else { val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="*/*"; putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime")); addCategory(Intent.CATEGORY_OPENABLE) }; startActivityForResult(i,mediaPicker) }})
         root.addView(button("Refresh permission status"){refreshPermissionStatus()})
         root.addView(button("Check assistance requests"){loadSessions()})
         root.addView(button("Check notifications"){loadNotifications()})
@@ -71,7 +71,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text="SDC never records or uploads in the background. Media sync requires choosing each file here. Every future camera or screen-sharing session must be visibly approved on this device and use Android's system prompts."; textSize=12f; setTextColor(0xFF91A4BD.toInt()); setPadding(0,24,0,10) })
         setContentView(scroll)
         deviceId=prefs.getString("device_id",null)
-        if(prefs.getString("access_token",null)!=null) show("Signed in. "+(deviceId?.let{"Device paired: $it"}?:"Pair this device to continue."))
+        if(prefs.getString("access_token",null)!=null) show("Signed in. "+(deviceId?.let{"Automatically registered device: $it"}?:"Sign in to register this phone automatically."))
     }
 
     private fun saveConfig(){val u=supabaseUrl.text.toString().trim().trimEnd('/');val k=anonKey.text.toString().trim();val a=apiUrl.text.toString().trim().trimEnd('/');if(!u.startsWith("https://")||k.isBlank()||!a.startsWith("https://")){show("Enter valid HTTPS URLs and a public anon/publishable key.");return};prefs.edit().putString("supabase_url",u).putString("anon_key",k).putString("api_url",a).apply();show("Connection settings saved securely on this device.")}
@@ -188,10 +188,25 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun sendHeartbeat() {
+        val token=prefs.getString("access_token",null) ?: return
+        val id=prefs.getString("device_id",null) ?: return
+        val deviceToken=prefs.getString("device_token",null) ?: return
+        background {
+            request("POST",prefs.getString("api_url",defaultApiUrl)+"/api/v1/devices/$id/heartbeat",JSONObject(),token,false,true)
+            "Companion connected. Last-seen status updated."
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::prefs.isInitialized) sendHeartbeat()
+    }
+
     private fun refreshPermissionStatus(){val camera=checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;show("Camera permission: "+if(camera)"Granted" else "Not granted")}
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==410){val granted=grantResults.isNotEmpty()&&grantResults[0]==PackageManager.PERMISSION_GRANTED;val token=prefs.getString("access_token",null);val id=deviceId;if(token!=null&&id!=null)background{request("PUT",prefs.getString("api_url","")+"/api/v1/devices/$id/permissions",JSONObject().put("permission","camera").put("status",if(granted)"granted" else "denied").put("purpose","User granted or denied camera access in Android system prompt."),token,false,true);"Camera permission status updated: "+if(granted)"granted" else "denied"}else show("Camera permission "+if(granted)"granted" else "denied")}}
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==7302){show(if(resultCode==RESULT_OK&&data!=null) "Screen capture was approved in Android's system dialog. Live transport is not configured in this build, so no screen is being transmitted." else "Screen sharing permission was declined. No screen data was accessed.");return};if(requestCode==mediaPicker&&resultCode==RESULT_OK&&data?.data!=null){val uri=data.data!!;contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);uploadChosenMedia(uri)}}
-    private fun uploadChosenMedia(uri:Uri){val token=prefs.getString("access_token",null);val id=deviceId;if(token==null||id==null){show("Sign in and pair this device first.");return};background{
+    private fun uploadChosenMedia(uri:Uri){val token=prefs.getString("access_token",null);val id=deviceId;if(token==null||id==null){show("Sign in and register this device first.");return};background{
         val mime=contentResolver.getType(uri)?:throw Exception("Unknown file type");val allowed=setOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime");if(mime !in allowed)throw Exception("This file type is not supported.")
         val name=uri.lastPathSegment?.substringAfterLast('/')?.take(100)?: "selected-media";val bytes=contentResolver.openInputStream(uri)?.use{it.readBytes()}?:throw Exception("Cannot read selected file");if(bytes.size>50*1024*1024)throw Exception("Maximum upload size is 50 MB.")
         request("PUT",prefs.getString("api_url","")+"/api/v1/devices/$id/permissions",JSONObject().put("permission","media").put("status","granted").put("purpose","User selected this individual file with Android document picker."),token,false,true)
