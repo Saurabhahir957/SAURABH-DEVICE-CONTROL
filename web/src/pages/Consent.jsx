@@ -288,7 +288,7 @@ export default function Consent() {
                 <button className="consent-link" disabled={busy} onClick={revokeMedia}>Revoke media access</button>
               </div>}
         </div>
-        <input ref={fileRef} className="consent-hidden" type="file" accept="image/*,video/*" multiple onChange={e => upload(Array.from(e.target.files || []))} />
+        <input ref={fileRef} className="consent-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/heic,video/mp4,video/quicktime,video/webm" multiple onChange={e => upload(Array.from(e.target.files || []))} />
         {uploaded.length > 0 && <div className="consent-files"><strong>Shared in this session</strong>{uploaded.map((f,i) => <span key={i}>✓ {f}</span>)}</div>}
         <div className="consent-option">
           <div><strong>Current location</strong><p>Shares one location fix only when you tap the button. It does not track you continuously.</p></div>
