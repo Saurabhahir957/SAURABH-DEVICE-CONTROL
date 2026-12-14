@@ -131,7 +131,8 @@ private fun AdminRoot() {
                     onRevoke = { id -> scope.launch { runCatching { withContext(Dispatchers.IO) { Api.adminRevokeBrowserConsent(id) }; browserDetail = withContext(Dispatchers.IO) { Api.adminBrowserConsent(id) }; browserConsents = withContext(Dispatchers.IO) { Api.adminBrowserConsents() }; error = "Consent revoked." }.onFailure { error = it.message ?: "Revoke failed" } } },
                     onOpenMedia = { id -> scope.launch { runCatching { val url = withContext(Dispatchers.IO) { Api.adminBrowserMediaUrl(id).getString("url") }; context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { error = it.message ?: "Could not open shared media" } } },
                     onRequestSession = { id, kind -> scope.launch { runCatching { withContext(Dispatchers.IO) { Api.requestBrowserSession(id, kind) }; browserDetail = withContext(Dispatchers.IO) { Api.adminBrowserConsent(id) }; error = "$kind request sent. The user must approve and start it in the browser." }.onFailure { error = it.message ?: "Request failed" } } },
-                    onEndSession = { id, sessionId -> scope.launch { runCatching { withContext(Dispatchers.IO) { Api.endBrowserSession(sessionId) }; browserDetail = withContext(Dispatchers.IO) { Api.adminBrowserConsent(id) }; error = "Session ended." }.onFailure { error = it.message ?: "End failed" } } }
+                    onEndSession = { id, sessionId -> scope.launch { runCatching { withContext(Dispatchers.IO) { Api.endBrowserSession(sessionId) }; browserDetail = withContext(Dispatchers.IO) { Api.adminBrowserConsent(id) }; error = "Session ended." }.onFailure { error = it.message ?: "End failed" } } },
+                    onJoinSession = { sessionId -> context.startActivity(Intent(context, LiveSessionActivity::class.java).putExtra(LiveSessionActivity.EXTRA_SESSION_ID, sessionId)) }
                 )
             } else {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -213,7 +214,8 @@ private fun DeviceDetails(
     onRequest: (String, String) -> Unit,
     onOpenMedia: (String) -> Unit,
     onRequestSession: (String, String) -> Unit,
-    onEndSession: (String, String) -> Unit
+    onEndSession: (String, String) -> Unit,
+    onJoinSession: (String) -> Unit
 ) {
     val id = d.optString("id")
     Text(d.optString("name", "Device"), style = MaterialTheme.typography.headlineSmall)
@@ -286,8 +288,13 @@ private fun BrowserConsentDetails(
                 Text(s.optString("kind").uppercase() + " · " + s.optString("status"))
                 Text("Expires: " + s.optString("expires_at"), style = MaterialTheme.typography.bodySmall)
             }
-            if (s.optString("status") in listOf("requested","approved","active")) {
-                TextButton(onClick = { onEndSession(d.getString("id"), s.getString("id")) }) { Text("End") }
+            if (s.optString("status") == "active") {
+                Column {
+                    TextButton(onClick = { onJoinSession(s.getString("id")) }) { Text("Join live") }
+                    TextButton(onClick = { onEndSession(d.getString("id"), s.getString("id")) }) { Text("End") }
+                }
+            } else if (s.optString("status") in listOf("requested","approved")) {
+                TextButton(onClick = { onEndSession(d.getString("id"), s.getString("id")) }) { Text("Cancel") }
             }
         }
     }
