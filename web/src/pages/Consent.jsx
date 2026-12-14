@@ -165,6 +165,7 @@ export default function Consent() {
       setActiveSession(active);
       await request('/consent/' + id + '/permissions', token, 'PUT', { permission: session.kind, granted: true });
       const socketUrl = API.replace(/^http/, 'ws') + '/signal';
+      let pendingCandidates = [];
       const ws = new WebSocket(socketUrl); wsRef.current = ws; stoppingRef.current = false;
       ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', role: 'user', token, consent_id: id, session_id: session.id }));
       ws.onmessage = async event => {
@@ -179,8 +180,11 @@ export default function Consent() {
             ws.send(JSON.stringify({ type: 'offer', description: pc.localDescription }));
           } else if (msg.type === 'answer' && pcRef.current) {
             await pcRef.current.setRemoteDescription(new RTCSessionDescription(msg.description));
+            for (const candidate of pendingCandidates) await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+            pendingCandidates = [];
           } else if (msg.type === 'ice' && pcRef.current && msg.candidate) {
-            await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.candidate));
+            if (pcRef.current.remoteDescription) await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.candidate));
+            else pendingCandidates.push(msg.candidate);
           } else if (msg.type === 'hangup') {
             setConnection('Session ended by the other participant.');
             cleanupLocal();
@@ -217,6 +221,13 @@ export default function Consent() {
     await refreshSessions().catch(() => {});
     setMessage('You ended the live session.');
   };
+
+  useEffect(() => {
+    if (!activeSession) return;
+    const onVisibility = () => { if (document.hidden) stopLiveSession(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [activeSession]);
 
   const revoke = async () => {
     if (activeSession) await stopLiveSession();
