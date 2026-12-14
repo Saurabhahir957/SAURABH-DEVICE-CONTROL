@@ -44,7 +44,7 @@ class MainActivity : Activity() {
             .putString("api_url",prefs.getString("api_url",defaultApiUrl))
             .apply()
         render()
-        if(intent?.getBooleanExtra("review_requests",false)==true) loadSessions()
+        if(intent.getBooleanExtra("review_requests",false)) loadSessions()
     }
 
     private fun render() {
@@ -172,7 +172,7 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onNewIntent(intent:Intent?) {
+    override fun onNewIntent(intent:Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if(intent?.getBooleanExtra("review_requests",false)==true) loadSessions()
