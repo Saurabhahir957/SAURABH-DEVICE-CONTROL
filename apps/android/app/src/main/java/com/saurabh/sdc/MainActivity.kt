@@ -82,7 +82,7 @@ class MainActivity : Activity() {
         permissionBox.addView(button("Choose photos or videos") { openMediaPicker() })
         permissionBox.addView(button("Refresh permission status") { refreshAllPermissionStatuses() })
         permissionBox.addView(button("Finish & view website confirmation") {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://sdc-portal-nofs.onrender.com/?consent=complete")))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://sdc-portal-nofs.onrender.com/portal.html?consent=complete")))
         })
         permissionBox.addView(button("Open Android app settings") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
