@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const titles={overview:"Overview",devices:"My devices",sessions:"Assistance sessions",media:"Authorized media",activity:"Activity log",account:"Account & settings",admin:"Admin console",notifications:"Notifications"};
 let supabase=null,apiBase="",currentUser=null,isAdmin=false;
-const DEFAULT_CONFIG={url:"https://ulijbhqzcmlhamxzpzwo.supabase.co",key:"sb_publishable_0ii8fwRxVb2EpFtx-dxH5g_AmegMZY5",api:""};
+const DEFAULT_CONFIG={url:"https://ulijbhqzcmlhamxzpzwo.supabase.co",key:"sb_publishable_0ii8fwRxVb2EpFtx-dxH5g_AmegMZY5",api:"https://sdc-api-nofs.onrender.com"};
 const getConfig=()=>{try{return {...DEFAULT_CONFIG,...JSON.parse(localStorage.getItem("sdc_config")||"{}")}}catch{return {...DEFAULT_CONFIG}}};
 function configReady(){const c=getConfig();return !!(c.url&&c.key&&c.api)}
 function connect(){const c=getConfig();if(!configReady()||!window.supabase)return false;supabase=window.supabase.createClient(c.url,c.key);apiBase=c.api.replace(/\/$/,"");return true}
