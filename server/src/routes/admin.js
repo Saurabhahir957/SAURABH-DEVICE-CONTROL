@@ -98,7 +98,12 @@ r.post('/browser-consents/:id/revoke', wrap(async (req, res) => {
   const now = new Date().toISOString();
   const { data: mediaFiles } = await db.from('browser_media').select('storage_path').eq('consent_id', req.params.id);
   const mediaPaths = (mediaFiles || []).map(f => f.storage_path);
-  if (mediaPaths.length) { await db.storage.from('media').remove(mediaPaths); await db.from('browser_media').delete().eq('consent_id', req.params.id); }
+  if (mediaPaths.length) {
+    const { error: storageError } = await db.storage.from('media').remove(mediaPaths);
+    if (storageError) throw storageError;
+    const { error: deleteError } = await db.from('browser_media').delete().eq('consent_id', req.params.id);
+    if (deleteError) throw deleteError;
+  }
   const { data: activeSessions } = await db.from('browser_sessions').select('id').eq('consent_id', req.params.id).in('status', ['requested','approved','active']);
   await db.from('browser_sessions').update({ status: 'ended', ended_at: now, ended_by: 'admin' }).eq('consent_id', req.params.id).in('status', ['requested','approved','active']);
   for (const session of activeSessions || []) await endSignalSession(session.id);
