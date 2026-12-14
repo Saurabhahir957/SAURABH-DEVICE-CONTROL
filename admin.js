@@ -41,16 +41,20 @@ async function loadAdmin() {
       throw new Error("This account is not authorized as the SDC administrator.");
     }
     $("adminEmail").textContent = me.email || "Authorized administrator";
-    const [overview, users, devices, sessions] = await Promise.all([
+    const [overview, users, devices, sessions, consentResult] = await Promise.all([
       api("/api/v1/admin/overview"),
       api("/api/v1/admin/users"),
       api("/api/v1/admin/devices"),
-      api("/api/v1/admin/sessions")
+      api("/api/v1/admin/sessions"),
+      client.functions.invoke("sdc-admin-consent-devices")
     ]);
+    if (consentResult.error) throw new Error(consentResult.error.message || "Could not load anonymous consent devices.");
+    const consentDevices = consentResult.data?.devices || [];
     $("counts").innerHTML = [
       ["ACCOUNTS", overview.counts.users],
       ["PAIRED DEVICES", overview.counts.devices],
-      ["ASSISTANCE REQUESTS", overview.counts.sessions]
+      ["ASSISTANCE REQUESTS", overview.counts.sessions],
+      ["CONSENT DEVICES", consentDevices.length]
     ].map(([label, value]) => '<article class="stat"><small>' + label + '</small><strong>' + Number(value || 0) + '</strong></article>').join("");
     $("users").innerHTML = table(["ACCOUNT ID","DISPLAY NAME","ROLE","CREATED"], users.users.map(u =>
       '<tr><td>' + esc(u.id) + '</td><td>' + esc(u.display_name || "—") + '</td><td>' + esc(u.role) + '</td><td>' + esc(new Date(u.created_at).toLocaleString()) + '</td></tr>'
@@ -61,6 +65,10 @@ async function loadAdmin() {
     $("sessions").innerHTML = table(["REQUEST TYPE","STATUS","OWNER ID","REQUESTED"], sessions.sessions.map(s =>
       '<tr><td>' + esc(s.session_type) + '</td><td>' + esc(s.status) + '</td><td>' + esc(s.owner_id) + '</td><td>' + esc(new Date(s.requested_at).toLocaleString()) + '</td></tr>'
     ), "No assistance requests found.");
+    $("consentDevices").innerHTML = table(["DEVICE","MODEL / ANDROID","CONSENTED","LAST SEEN","PERMISSIONS"], consentDevices.map(d => {
+      const p = (d.permissions || []).map(x => esc(x.permission) + ": <strong>" + esc(x.status) + "</strong>").join("<br>") || "No permission status reported";
+      return '<tr><td>' + esc(d.device_name) + '</td><td>' + esc([d.manufacturer,d.model,d.os_version].filter(Boolean).join(" · ")) + '</td><td>' + esc(new Date(d.consent_confirmed_at).toLocaleString()) + '</td><td>' + esc(d.last_seen_at ? new Date(d.last_seen_at).toLocaleString() : "Not reported") + '</td><td>' + p + '</td></tr>';
+    }), "No anonymous consent registrations yet.");
     hide("loading");
     show("dashboard");
   } catch (error) {
