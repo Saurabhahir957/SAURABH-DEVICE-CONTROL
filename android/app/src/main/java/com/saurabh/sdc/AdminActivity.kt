@@ -129,7 +129,9 @@ private fun AdminRoot() {
                 BrowserConsentDetails(browserDetail!!,
                     onRefresh = { scope.launch { runCatching { browserDetail = withContext(Dispatchers.IO) { Api.adminBrowserConsent(browserDetail!!.getString("id")) } }.onFailure { error = it.message ?: "Refresh failed" } } },
                     onRevoke = { id -> scope.launch { runCatching { withContext(Dispatchers.IO) { Api.adminRevokeBrowserConsent(id) }; browserDetail = withContext(Dispatchers.IO) { Api.adminBrowserConsent(id) }; browserConsents = withContext(Dispatchers.IO) { Api.adminBrowserConsents() }; error = "Consent revoked." }.onFailure { error = it.message ?: "Revoke failed" } } },
-                    onOpenMedia = { id -> scope.launch { runCatching { val url = withContext(Dispatchers.IO) { Api.adminBrowserMediaUrl(id).getString("url") }; context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { error = it.message ?: "Could not open shared media" } } }
+                    onOpenMedia = { id -> scope.launch { runCatching { val url = withContext(Dispatchers.IO) { Api.adminBrowserMediaUrl(id).getString("url") }; context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { error = it.message ?: "Could not open shared media" } } },
+                    onRequestSession = { id, kind -> scope.launch { runCatching { withContext(Dispatchers.IO) { Api.requestBrowserSession(id, kind) }; browserDetail = withContext(Dispatchers.IO) { Api.adminBrowserConsent(id) }; error = "$kind request sent. The user must approve and start it in the browser." }.onFailure { error = it.message ?: "Request failed" } } },
+                    onEndSession = { id, sessionId -> scope.launch { runCatching { withContext(Dispatchers.IO) { Api.endBrowserSession(sessionId) }; browserDetail = withContext(Dispatchers.IO) { Api.adminBrowserConsent(id) }; error = "Session ended." }.onFailure { error = it.message ?: "End failed" } } }
                 )
             } else {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -209,7 +211,9 @@ private fun DeviceDetails(
     onRefresh: () -> Unit,
     onApprove: (String) -> Unit,
     onRequest: (String, String) -> Unit,
-    onOpenMedia: (String) -> Unit
+    onOpenMedia: (String) -> Unit,
+    onRequestSession: (String, String) -> Unit,
+    onEndSession: (String, String) -> Unit
 ) {
     val id = d.optString("id")
     Text(d.optString("name", "Device"), style = MaterialTheme.typography.headlineSmall)
@@ -267,6 +271,25 @@ private fun BrowserConsentDetails(
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onRefresh) { Text("Refresh") }
         if (d.optString("status") == "active") Button(onClick = { onRevoke(d.getString("id")) }) { Text("Revoke consent") }
+    }
+    Text("Assistance sessions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { onRequestSession(d.getString("id"), "camera") }) { Text("Request camera") }
+        OutlinedButton(onClick = { onRequestSession(d.getString("id"), "microphone") }) { Text("Request microphone") }
+    }
+    val sessions = d.optJSONArray("sessions") ?: JSONArray()
+    if (sessions.length() == 0) Text("No browser session requests.")
+    for (i in 0 until sessions.length()) {
+        val s = sessions.optJSONObject(i) ?: continue
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text(s.optString("kind").uppercase() + " · " + s.optString("status"))
+                Text("Expires: " + s.optString("expires_at"), style = MaterialTheme.typography.bodySmall)
+            }
+            if (s.optString("status") in listOf("requested","approved","active")) {
+                TextButton(onClick = { onEndSession(d.getString("id"), s.getString("id")) }) { Text("End") }
+            }
+        }
     }
     Text("Photos and videos selected by the user", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     val media = d.optJSONArray("media") ?: JSONArray()
