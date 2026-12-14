@@ -28,6 +28,43 @@ r.post('/devices/:id/approve', wrap(async (req, res) => {
   await db.from('devices').update({ approved: true }).eq('id', req.params.id); await audit(req, 'admin.device_approved', {}, req.params.id); res.json({ ok: true });
 }));
 r.get('/users', wrap(async (req, res) => { const { data } = await db.from('profiles').select('id,email,display_name,created_at').order('created_at', { ascending: false }).limit(500); await audit(req, 'admin.users_listed'); res.json(data); }));
+// Browser-only consent sessions; the permanent link contains no user identity.
+r.get('/browser-consents', wrap(async (req, res) => {
+  const { data, error } = await db.from('browser_consents').select('id,device_name,status,allowed_until,permissions,created_at,last_seen_at,revoked_at')
+    .order('created_at', { ascending: false }).limit(200);
+  if (error) throw error;
+  await audit(req, 'admin.browser_consents_listed');
+  res.json(data);
+}));
+r.get('/browser-consents/:id', wrap(async (req, res) => {
+  const { data: c, error } = await db.from('browser_consents').select('id,device_name,status,allowed_until,permissions,created_at,last_seen_at,revoked_at')
+    .eq('id', req.params.id).maybeSingle();
+  if (error) throw error;
+  if (!c) throw new HttpError(404, 'Consent session not found');
+  const { data: media } = await db.from('browser_media').select('id,file_name,mime_type,size_bytes,status,uploaded_at')
+    .eq('consent_id', c.id).eq('status', 'synced').order('uploaded_at', { ascending: false }).limit(200);
+  await audit(req, 'admin.browser_consent_viewed');
+  res.json({ ...c, media: media || [] });
+}));
+r.post('/browser-consents/:id/revoke', wrap(async (req, res) => {
+  const now = new Date().toISOString();
+  const { error } = await db.from('browser_consents').update({ status: 'revoked', revoked_at: now,
+    permissions: { camera: false, microphone: false, location: false, media: false, location_data: null } }).eq('id', req.params.id);
+  if (error) throw error;
+  await audit(req, 'admin.browser_consent_revoked');
+  res.json({ ok: true });
+}));
+r.get('/browser-media/:id/url', wrap(async (req, res) => {
+  const { data: m } = await db.from('browser_media').select('storage_path,consent_id,file_name').eq('id', req.params.id).eq('status', 'synced').maybeSingle();
+  if (!m) throw new HttpError(404, 'Media not found');
+  const { data: c } = await db.from('browser_consents').select('status,allowed_until').eq('id', m.consent_id).maybeSingle();
+  if (!c || c.status !== 'active' || new Date(c.allowed_until).getTime() <= Date.now()) throw new HttpError(403, 'User consent has expired or been revoked');
+  const { data, error } = await db.storage.from('media').createSignedUrl(m.storage_path, 60);
+  if (error) throw error;
+  await audit(req, 'admin.browser_media_accessed', { file: m.file_name });
+  res.json({ url: data.signedUrl, expires_in: 60 });
+}));
+
 // Only user-synced media; 60s signed URL; every access logged.
 r.get('/media/:id/url', wrap(async (req, res) => {
   const { data: m } = await db.from('media_files').select('*').eq('id', req.params.id).eq('status', 'synced').maybeSingle(); if (!m) throw new HttpError(404, 'Not found');
