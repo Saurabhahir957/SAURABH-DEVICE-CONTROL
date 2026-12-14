@@ -180,7 +180,11 @@ suspend fun beat(c: Context) {
         Box2 { Text(item.optString("purpose"), style = MaterialTheme.typography.titleMedium)
             Text("Status: " + item.optString("status"))
             Text("Requested: " + item.optJSONArray("requested")?.let { a -> (0 until a.length()).joinToString { a.getString(it) } })
-            Text("Expires: " + item.optString("expires_at"), style = MaterialTheme.typography.bodySmall) }
+            Text("Expires: " + item.optString("expires_at"), style = MaterialTheme.typography.bodySmall)
+            if (item.optString("status") == "pending" || item.optString("status") == "approved") {
+                TextButton(onClick = { CoroutineScope(Dispatchers.Main).launch { try { bg { Api.revokeConsent(item.getString("id")) }; tick++ } catch (e: Exception) { err = e.message ?: "Revoke failed" } } }) { Text("Revoke link") }
+            }
+        }
     }
     TextButton(onClick = { tick++ }) { Text("Refresh") }
 }
