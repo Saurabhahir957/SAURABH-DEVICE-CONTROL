@@ -4,11 +4,11 @@ A consent-based device management and remote-assistance project.
 
 ## Implemented in the repository
 
-- Responsive authenticated web portal with sign-up, sign-in, password reset, account updates and sign-out.
+- Public no-login information homepage plus a separate passwordless email-OTP user portal; private admin panel remains role-protected.
 - Owner dashboard for devices, sessions, individually authorized media, activity and in-app notifications.
 - Admin read dashboard with server-side role checks for accounts, devices, sessions and aggregate activity.
 - Express API that validates Supabase access tokens and uses caller-scoped Row Level Security.
-- One-time, five-minute pairing codes and device-bound credentials stored as hashes on the server and encrypted preferences on Android.
+- One-time, 10-digit, five-minute pairing codes with per-IP claim throttling and device-bound credentials stored as hashes on the server and encrypted preferences on Android.
 - Explicit per-device permission attestations; sensitive writes are checked against the paired-device credential in database functions.
 - Individually selected image/video upload to a private Supabase Storage bucket, with explicit consent and owner deletion.
 - Visible Android approval/rejection prompts for camera and screen-share requests.
@@ -39,7 +39,7 @@ The dedicated Supabase project is created and configured. Migrations 001–006 a
 
 ## Setup
 
-- Web portal: `index.html`, `styles.css`, `app.js`.
+- Public homepage: `index.html`; passwordless owner portal: `portal.html`; admin: `admin.html`; shared assets: `styles.css`, `app.js`.
 - API: `services/api/README.md` and `services/api/API.md`.
 - Database: the dedicated Supabase project has migrations 001–005 applied.
 - Android: see `apps/android/README.md`.
