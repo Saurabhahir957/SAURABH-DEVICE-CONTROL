@@ -17,11 +17,15 @@ A consent-based device management and remote-assistance project.
 - GitHub Actions static validation and security-contract tests pass.
 - Android debug APK compilation and packaging pass in GitHub Actions.
 
+## Supabase backend
+
+The dedicated Supabase project is created and configured. Migrations 001–005 are applied and verified. See [Supabase project setup](supabase/PROJECT_SETUP.md).
+
 ## Not yet complete or verified
 
 - Live camera/screen transport: approval prompts exist, but WebRTC media transport and TURN configuration are not implemented.
 - Push notifications: in-app notifications exist; Firebase Cloud Messaging is not connected.
-- Production Supabase/API/static hosting deployment has not been performed.
+- Production API/static hosting deployment has not been performed.
 - APK installation, real account pairing and media upload on a physical Android device still need end-to-end testing.
 
 ## Security principles
@@ -35,10 +39,10 @@ A consent-based device management and remote-assistance project.
 
 ## Setup
 
-- Web portal: index.html, styles.css, app.js.
-- API: services/api/README.md and services/api/API.md.
-- Database: apply migrations 001 through 005 to a new test Supabase project in order.
-- Android: see apps/android/README.md.
-- Deployment checklist: docs/DEPLOYMENT_AND_TESTING.md.
+- Web portal: `index.html`, `styles.css`, `app.js`.
+- API: `services/api/README.md` and `services/api/API.md`.
+- Database: the dedicated Supabase project has migrations 001–005 applied.
+- Android: see `apps/android/README.md`.
+- Deployment checklist: `docs/DEPLOYMENT_AND_TESTING.md`.
 
 Do not call this production-ready until migrations, RLS, auth, storage, API, Android installation and cross-account tests have passed against real services.
