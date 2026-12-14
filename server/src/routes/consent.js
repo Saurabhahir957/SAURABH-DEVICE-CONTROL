@@ -65,3 +65,13 @@ r.post('/:token/respond', wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ ok: true, status: data.status, approved: data.approved });
 }));
+
+r.post('/:id/revoke', requireAuth, wrap(async (req, res) => {
+  const { data, error } = await db.from('consent_requests').update({
+    status: 'revoked', decided_at: new Date().toISOString()
+  }).eq('id', req.params.id).eq('owner_id', req.user.id).in('status', ['pending','approved'])
+    .select('id,status').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new HttpError(404, 'Consent request not found or already closed');
+  res.json({ ok: true, status: data.status });
+}));
