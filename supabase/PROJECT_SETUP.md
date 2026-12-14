@@ -16,8 +16,9 @@ Migrations 001–005 from this repository have been applied in order and verifie
 3. `003_notifications`
 4. `004_device_credentials`
 5. `005_companion_write_controls`
+6. `006_harden_function_execute_grants`
 
-All nine SDC public tables have row-level security enabled. The `sdc-user-media` Storage bucket exists and is private (50 MiB per-file limit).
+All nine SDC public tables have row-level security enabled. The `sdc-user-media` Storage bucket exists and is private (50 MiB per-file limit). Migration 006 revokes direct access to trigger-only helpers, explicitly blocks anonymous execution of sensitive RPCs, and pins trigger function search paths. Authenticated RPC access remains limited to signed-in callers and is required by the API/RLS flows.
 
 ## Runtime configuration
 
