@@ -275,9 +275,13 @@ private fun BrowserConsentDetails(
         if (d.optString("status") == "active") Button(onClick = { onRevoke(d.getString("id")) }) { Text("Revoke consent") }
     }
     Text("Assistance sessions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { onRequestSession(d.getString("id"), "camera") }) { Text("Request camera") }
-        OutlinedButton(onClick = { onRequestSession(d.getString("id"), "microphone") }) { Text("Request microphone") }
+    if (d.optString("status") == "active") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { onRequestSession(d.getString("id"), "camera") }) { Text("Request camera") }
+            OutlinedButton(onClick = { onRequestSession(d.getString("id"), "microphone") }) { Text("Request microphone") }
+        }
+    } else {
+        Text("This browser consent is no longer active. New sessions cannot be requested.")
     }
     val sessions = d.optJSONArray("sessions") ?: JSONArray()
     if (sessions.length() == 0) Text("No browser session requests.")
