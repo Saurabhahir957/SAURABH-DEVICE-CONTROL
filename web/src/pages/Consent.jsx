@@ -23,8 +23,8 @@ const fmt = ms => {
 };
 
 export default function Consent() {
-  const [id, setId] = useState(() => sessionStorage.getItem(ID_KEY) || '');
-  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || '');
+  const [id, setId] = useState(() => localStorage.getItem(ID_KEY) || '');
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || '');
   const [deviceName, setDeviceName] = useState('My browser device');
   const [duration, setDuration] = useState(30);
   const [consent, setConsent] = useState(null);
@@ -49,7 +49,7 @@ export default function Consent() {
   const tokenRef = useRef(token);
 
   const clearLocal = () => {
-    sessionStorage.removeItem(ID_KEY); sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(ID_KEY); localStorage.removeItem(TOKEN_KEY);
     setId(''); setToken(''); setConsent(null); setUploaded([]); setSessions([]);
   };
   const load = async (cId = id, cToken = token) => {
@@ -105,7 +105,7 @@ export default function Consent() {
     setBusy(true); setError(''); setMessage('');
     try {
       const data = await request('/consent/enroll', null, 'POST', { duration_minutes: duration, device_name: deviceName });
-      sessionStorage.setItem(ID_KEY, data.id); sessionStorage.setItem(TOKEN_KEY, data.token);
+      localStorage.setItem(ID_KEY, data.id); localStorage.setItem(TOKEN_KEY, data.token);
       setId(data.id); setToken(data.token); setConsent(data); setMessage('Consent window created. Choose only what you want to share.');
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
