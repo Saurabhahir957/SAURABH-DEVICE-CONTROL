@@ -230,7 +230,16 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if(::prefs.isInitialized) startCompanionService()
+        if(!::prefs.isInitialized) return
+        if(Build.VERSION.SDK_INT>=33 &&
+            !prefs.getBoolean("notification_permission_prompted",false) &&
+            !prefs.getString("access_token",null).isNullOrBlank() &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean("notification_permission_prompted",true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),411)
+            return
+        }
+        startCompanionService()
     }
 
     private fun refreshPermissionStatus(){val camera=checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;show("Camera permission: "+if(camera)"Granted" else "Not granted")}
