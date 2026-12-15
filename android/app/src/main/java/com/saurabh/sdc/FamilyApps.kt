@@ -28,6 +28,14 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import com.google.zxing.BarcodeFormat
@@ -51,9 +59,10 @@ fun ParentFamilyApp() {
 
 @Composable
 fun ChildFamilyApp() {
+    val context = LocalContext.current
     var authenticated by remember { mutableStateOf(!Store.access.isNullOrBlank()) }
     if (!authenticated) AuthPanel("SDC Child Guardian", onAuthenticated = { authenticated = true })
-    else ChildDashboard(onLogout = { FamilyApi.logout(); authenticated = false })
+    else ChildDashboard(onLogout = { DailyScreenTimeSync.disable(context); FamilyApi.logout(); authenticated = false })
 }
 
 @Composable
@@ -289,6 +298,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var deviceId by remember { mutableStateOf(Store.deviceId ?: "") }
     var usageAccess by remember { mutableStateOf(UsageAccess.hasAccess(context)) }
+    var dailyAutoShare by remember { mutableStateOf(Store.dailyScreenTimeSync) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (!result.contents.isNullOrBlank()) {
@@ -376,6 +386,30 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                 Button(modifier = Modifier.fillMaxWidth(), onClick = {
                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 }) { Text("Open Usage Access settings") }
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                    usageAccess = UsageAccess.hasAccess(context)
+                    message = if (usageAccess) "Usage Access permission is enabled." else "Usage Access is still off. No screen-time report can be sent."
+                }) { Text("Refresh permission status") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Automatically share one daily total", style = MaterialTheme.typography.titleSmall)
+                        Text("Optional · only total minutes, no app names or activity details.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = dailyAutoShare,
+                        enabled = deviceId.isNotBlank() && usageAccess,
+                        onCheckedChange = { enabled ->
+                            dailyAutoShare = enabled
+                            if (enabled) {
+                                DailyScreenTimeSync.enable(context)
+                                message = "Daily aggregate sharing enabled. You can switch it off any time."
+                            } else {
+                                DailyScreenTimeSync.disable(context)
+                                message = "Automatic daily screen-time sharing stopped."
+                            }
+                        }
+                    )
+                }
                 Button(enabled = usageAccess && deviceId.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
                     scope.launch {
@@ -499,6 +533,61 @@ private object UsageAccess {
         val stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, calendar.timeInMillis, System.currentTimeMillis())
         val total = stats?.sumOf { it.totalTimeInForeground } ?: 0L
         return (total / 60_000L).toInt().coerceIn(0, 1440)
+    }
+}
+
+private const val DAILY_SCREEN_TIME_WORK = "sdc-daily-screen-time"
+
+private object DailyScreenTimeSync {
+    fun enable(context: Context) {
+        Store.dailyScreenTimeSync = true
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<DailyScreenTimeWorker>(24, TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            DAILY_SCREEN_TIME_WORK,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+    }
+
+    fun disable(context: Context) {
+        Store.dailyScreenTimeSync = false
+        WorkManager.getInstance(context).cancelUniqueWork(DAILY_SCREEN_TIME_WORK)
+    }
+}
+
+/**
+ * Sends only a daily aggregate after the child explicitly enables the setting.
+ * It does not collect app names, URLs, messages, or per-app activity.
+ */
+private class DailyScreenTimeWorker(
+    context: Context,
+    params: WorkerParameters
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        if (!Store.dailyScreenTimeSync) return Result.success()
+        val deviceId = Store.deviceId ?: return Result.success()
+        if (!UsageAccess.hasAccess(applicationContext)) return Result.success()
+
+        return try {
+            val links = FamilyApi.links().optJSONArray("child_links") ?: JSONArray()
+            val hasActiveParent = (0 until links.length()).any {
+                links.optJSONObject(it)?.optString("status") == "active"
+            }
+            if (!hasActiveParent) return Result.success()
+
+            val minutes = UsageAccess.todayMinutes(applicationContext)
+            val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            FamilyApi.submitScreenTime(deviceId, date, minutes)
+            Result.success()
+        } catch (error: Exception) {
+            if (error is Api.ApiError && error.code in 400..499) Result.failure()
+            else Result.retry()
+        }
     }
 }
 
