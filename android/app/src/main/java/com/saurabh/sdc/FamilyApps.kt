@@ -12,6 +12,10 @@ import android.os.Process
 import android.os.Build
 import android.app.usage.UsageStatsManager
 import android.icu.util.Calendar
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.activity.compose.rememberLauncherForActivityResult
 import com.journeyapps.barcodescanner.ScanContract
@@ -46,9 +50,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val AppBg = androidx.compose.ui.graphics.Color(0xFF101827)
-private val AppPanel = androidx.compose.ui.graphics.Color(0xFF172B46)
-private val AppBlue = androidx.compose.ui.graphics.Color(0xFF35BDF2)
+private val AppBg = Premium.Ink
+private val AppPanel = Premium.Glass
+private val AppBlue = Premium.Blue
 
 private suspend fun <T> onIo(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
@@ -56,9 +60,14 @@ private suspend fun <T> onIo(block: () -> T): T = withContext(Dispatchers.IO) { 
 fun ParentFamilyApp() {
     var authenticated by remember { mutableStateOf(!Store.access.isNullOrBlank()) }
     var welcomed by remember { mutableStateOf(false) }
-    if (!authenticated) AuthPanel("SDC Parent", onAuthenticated = { authenticated = true; welcomed = false })
-    else if (!welcomed) PremiumWelcomeScreen("PARENT CONSOLE", "Your family, clearly connected.", "Manage invitations, review approved device information and stay in control of family connections.", onContinue = { welcomed = true })
-    else ParentDashboard(onLogout = { FamilyApi.logout(); authenticated = false; welcomed = false })
+    val screen = when { !authenticated -> 0; !welcomed -> 1; else -> 2 }
+    AnimatedContent(targetState = screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "parent-app-navigation") { target ->
+        when (target) {
+            0 -> AuthPanel("SDC Parent", onAuthenticated = { authenticated = true; welcomed = false })
+            1 -> PremiumWelcomeScreen("PARENT CONSOLE", "Your family, clearly connected.", "Manage invitations, review approved device information and stay in control of family connections.", onContinue = { welcomed = true })
+            else -> ParentDashboard(onLogout = { FamilyApi.logout(); authenticated = false; welcomed = false })
+        }
+    }
 }
 
 @Composable
@@ -66,9 +75,14 @@ fun ChildFamilyApp() {
     val context = LocalContext.current
     var authenticated by remember { mutableStateOf(!Store.access.isNullOrBlank()) }
     var welcomed by remember { mutableStateOf(false) }
-    if (!authenticated) AuthPanel("SDC Child Guardian", onAuthenticated = { authenticated = true; welcomed = false })
-    else if (!welcomed) PremiumWelcomeScreen("CHILD COMPANION", "Your device. Your choices.", "Review family connections, manage your permissions and choose what information you share.", onContinue = { welcomed = true })
-    else ChildDashboard(onLogout = { DailyScreenTimeSync.disable(context); FamilyApi.logout(); authenticated = false; welcomed = false })
+    val screen = when { !authenticated -> 0; !welcomed -> 1; else -> 2 }
+    AnimatedContent(targetState = screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "child-app-navigation") { target ->
+        when (target) {
+            0 -> AuthPanel("SDC Child Guardian", onAuthenticated = { authenticated = true; welcomed = false })
+            1 -> PremiumWelcomeScreen("CHILD COMPANION", "Your device. Your choices.", "Review family connections, manage your permissions and choose what information you share.", onContinue = { welcomed = true })
+            else -> ChildDashboard(onLogout = { DailyScreenTimeSync.disable(context); FamilyApi.logout(); authenticated = false; welcomed = false })
+        }
+    }
 }
 
 
@@ -106,23 +120,24 @@ private fun AuthPanel(title: String, onAuthenticated: () -> Unit) {
     var passwordVisible by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 30.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Spacer(Modifier.height(28.dp))
         PremiumBrandMark()
         PremiumEyebrow("SECURE FAMILY PLATFORM")
-        Text("Welcome back", style = MaterialTheme.typography.headlineSmall, color = Premium.Text)
-        Text("Sign in to continue to $title", color = Premium.Muted, style = MaterialTheme.typography.bodyLarge)
+        Text("Welcome back", style = MaterialTheme.typography.headlineMedium, color = Premium.Text)
+        Text("A clearer, safer way to stay connected. Sign in to continue to $title.", color = Premium.Muted, style = MaterialTheme.typography.bodyLarge)
         PremiumCard {
-            Text("Your account", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(email, { email = it }, label = { Text("Email address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            PremiumSectionHeader("ACCOUNT ACCESS", "Sign in to your space", "Your credentials stay within the secure sign-in flow.")
+            OutlinedTextField(email, { email = it }, label = { Text("Email address") }, singleLine = true, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Premium.Blue, unfocusedBorderColor = Premium.Edge, focusedLabelColor = Premium.Blue, cursorColor = Premium.Blue))
             OutlinedTextField(
                 password, { password = it }, label = { Text("Password") }, singleLine = true,
                 visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "HIDE" else "SHOW") } },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(15.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Premium.Blue, unfocusedBorderColor = Premium.Edge, focusedLabelColor = Premium.Blue, cursorColor = Premium.Blue)
             )
             if (message.isNotBlank()) Text(message, color = if (message.contains("failed", true) || message.contains("invalid", true)) Premium.Bad else Premium.Blue)
             Spacer(Modifier.height(10.dp))
@@ -199,7 +214,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
     }
     LaunchedEffect(Unit) { loadLinks() }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PremiumDashboardHeader(
             role = "PARENT CONSOLE",
             headline = "Family dashboard",
@@ -209,8 +224,8 @@ private fun ParentDashboard(onLogout: () -> Unit) {
             secondLabel = "Notifications",
             secondValue = notifications.length().toString()
         )
-        Text("YOUR FAMILY", color = AppBlue, style = MaterialTheme.typography.labelLarge)
-        Text("Connections & activity", style = MaterialTheme.typography.titleLarge)
+        PremiumSectionHeader("OVERVIEW", "Your family space", "Manage invitations, linked devices and account activity in one place.")
+        PremiumSectionHeader("CONNECTIONS", "Connect a child account", "Create a one-time invitation that the child accepts on their own device.")
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Link a child account", style = MaterialTheme.typography.titleLarge)
@@ -242,7 +257,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Linked children", style = MaterialTheme.typography.titleLarge)
+            PremiumSectionHeader("FAMILY", "Linked children", "Open a connection to review the information that has been approved.")
             TextButton(onClick = { loadLinks() }) { Text("Refresh") }
         }
         if (links.length() == 0) Text("No child account linked yet.")
@@ -267,7 +282,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         }
 
         if (selectedLink.isNotBlank()) {
-            Text("Child device details", style = MaterialTheme.typography.titleLarge)
+            PremiumSectionHeader("DEVICE OVERVIEW", "Child device details", "Only information shared by the linked child account appears here.")
             if (devices.length() == 0) Text("No device registered on this child account.")
             for (i in 0 until devices.length()) {
                 val d = devices.optJSONObject(i) ?: JSONObject()
@@ -308,7 +323,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
             TextButton(onClick = { loadChild(selectedLink) }) { Text("Refresh child details") }
         }
 
-        Text("Notifications (" + notifications.length() + ")", style = MaterialTheme.typography.titleLarge)
+        PremiumSectionHeader("ACTIVITY", "Notifications (" + notifications.length() + ")")
         for (i in 0 until notifications.length()) {
             val n = notifications.optJSONObject(i) ?: JSONObject()
             Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
@@ -406,7 +421,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     LaunchedEffect(Unit) { refreshLinks() }
 
     val activeLinks = (0 until childLinks.length()).count { childLinks.optJSONObject(it)?.optString("status") == "active" }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PremiumDashboardHeader(
             role = "CHILD COMPANION",
             headline = "Your device. Your choices.",
@@ -416,11 +431,10 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             secondLabel = "Device registered",
             secondValue = if (deviceId.isBlank()) "No" else "Yes"
         )
-        Text("DEVICE & PERMISSIONS", color = AppBlue, style = MaterialTheme.typography.labelLarge)
-        Text("Your sharing controls", style = MaterialTheme.typography.titleLarge)
+        PremiumSectionHeader("YOUR SPACE", "Device & sharing controls", "Your device, your permissions and your decisions.")
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Family connection status", style = MaterialTheme.typography.titleLarge)
+                PremiumSectionHeader("CONNECTION", "Family connection status")
                 Text(if (activeLinks > 0) "Family link active — $activeLinks parent account(s) connected. This does not mean live device monitoring is running." else "Not connected — no parent account is linked.")
                 Text("This status remains visible. You can review and end each family link below.")
             }
@@ -428,7 +442,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
 
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Connect to a parent", style = MaterialTheme.typography.titleLarge)
+                PremiumSectionHeader("FAMILY LINK", "Connect to a parent", "Scan a one-time QR invitation or enter the code you received.")
                 Button(modifier = Modifier.fillMaxWidth(), onClick = {
                     qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan your parent's SDC invitation").setBeepEnabled(false).setOrientationLocked(false))
                 }) { Text("Scan parent QR invitation") }
@@ -477,7 +491,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
 
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("This device", style = MaterialTheme.typography.titleLarge)
+                PremiumSectionHeader("DEVICE", "This device", "Register this phone to share its basic device status.")
                 Text(if (deviceId.isBlank()) "This phone is not registered yet." else "Device linked · ID " + deviceId.take(8))
                 Button(enabled = !busy && deviceId.isBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
@@ -505,7 +519,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
 
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Permission Centre", style = MaterialTheme.typography.titleLarge)
+                PremiumSectionHeader("PRIVACY", "Permission centre", "You decide which optional information can be shared.")
                 Text("You decide what this phone shares. Your choice is saved to your account and shown on the linked parent's dashboard.")
                 Text("Daily screen-time total", style = MaterialTheme.typography.titleMedium)
                 Text("Shares one total number of minutes per day only. It does not share app names, websites, messages, photos or activity details.")
@@ -552,7 +566,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
 
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Screen-time summary", style = MaterialTheme.typography.titleLarge)
+                PremiumSectionHeader("WELLBEING", "Screen-time summary", "Optional daily totals only; no app names or activity details.")
                 Text(if (usageAccess) "Usage Access is enabled." else "Usage Access is off. Enable it in Android Settings before sharing a total.")
                 Text(if (screenTimeConsent) "Your Permission Centre approval is active." else "Permission Centre approval is required before any total can be shared.")
                 Button(modifier = Modifier.fillMaxWidth(), onClick = {
@@ -600,7 +614,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
 
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Check-in and help", style = MaterialTheme.typography.titleLarge)
+                PremiumSectionHeader("SUPPORT", "Check-in and help", "Send a check-in or request help from linked parent accounts.")
                 Button(enabled = activeLinks > 0 && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
                     scope.launch { try { onIo { FamilyApi.sendCheckin() }; message = "Your check-in was sent." } catch (e: Exception) { message = e.message ?: "Check-in failed" } finally { busy = false } }
@@ -612,7 +626,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             }
         }
 
-        Text("Feature sharing status", style = MaterialTheme.typography.titleLarge)
+        PremiumSectionHeader("TRANSPARENCY", "Feature availability", "See what this app version does and does not share.")
         FeatureLine("Device status and battery", if (deviceId.isNotBlank()) "Available · update is manual in this build" else "Not registered")
         FeatureLine("Screen-time", if (usageAccess) "Usage Access enabled · share only when you choose" else "Permission not enabled")
         FeatureLine("Location sharing", "Not included in this release")
@@ -620,7 +634,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
         FeatureLine("Photos and files", "Not included in this release")
         FeatureLine("Call activity", "Not collected")
         Text("No camera, microphone, location or gallery data is collected by this build. Android permission prompts cannot be bypassed.")
-        Text("Your family links", style = MaterialTheme.typography.titleLarge)
+        PremiumSectionHeader("FAMILY", "Your family links", "Review or end a connection at any time.")
         if (childLinks.length() == 0) Text("No parent or guardian linked.")
         for (i in 0 until childLinks.length()) {
             val link = childLinks.optJSONObject(i) ?: JSONObject()
