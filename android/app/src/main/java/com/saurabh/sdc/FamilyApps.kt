@@ -81,7 +81,7 @@ fun ChildFamilyApp() {
         when (target) {
             0 -> AuthPanel("SDC Child Guardian", onAuthenticated = { authenticated = true; welcomed = false })
             1 -> PremiumWelcomeScreen("CHILD COMPANION", "Your device. Your choices.", "Review family connections, manage your permissions and choose what information you share.", onContinue = { welcomed = true })
-            else -> ChildDashboard(onLogout = { DailyScreenTimeSync.disable(context); FamilyApi.logout(); authenticated = false; welcomed = false })
+            else -> ChildDashboard(onLogout = { DailyScreenTimeSync.disable(context); DeviceStatusSync.disable(context); FamilyApi.logout(); authenticated = false; welcomed = false })
         }
     }
 }
@@ -419,7 +419,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             } catch (e: Exception) { message = e.message ?: "Could not refresh family status" }
         }
     }
-    LaunchedEffect(Unit) { refreshLinks() }
+    LaunchedEffect(Unit) { DeviceStatusSync.enable(context); refreshLinks() }
 
     val activeLinks = (0 until childLinks.length()).count { childLinks.optJSONObject(it)?.optString("status") == "active" }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -501,20 +501,15 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                             val info = onIo { Perms.deviceInfo(context) }
                             val registered = onIo { FamilyApi.registerDevice(Build.MANUFACTURER + " " + Build.MODEL, info) }
                             deviceId = registered.optString("id"); Store.deviceId = deviceId
-                            message = "This phone is registered to your child account."
+                            onIo { FamilyApi.heartbeat(deviceId, Perms.deviceInfo(context)) }
+                            DeviceStatusSync.enable(context)
+                            message = "This phone is registered. Basic device status will sync automatically."
                             refreshLinks()
                         } catch (e: Exception) { message = e.message ?: "Device registration failed" }
                         finally { busy = false }
                     }
                 }) { Text("Register this phone") }
-                Button(enabled = !busy && deviceId.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
-                    busy = true
-                    scope.launch {
-                        try { onIo { FamilyApi.heartbeat(deviceId, Perms.deviceInfo(context)) }; message = "Device status updated." }
-                        catch (e: Exception) { message = e.message ?: "Status update failed" }
-                        finally { busy = false }
-                    }
-                }) { Text("Update device status") }
+                Text("Basic device status syncs automatically in the background. Android may delay background work to protect battery life.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
 
@@ -721,6 +716,50 @@ private object UsageAccess {
         val stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, calendar.timeInMillis, System.currentTimeMillis())
         val total = stats?.sumOf { it.totalTimeInForeground } ?: 0L
         return (total / 60_000L).toInt().coerceIn(0, 1440)
+    }
+}
+
+
+private const val DEVICE_STATUS_WORK = "sdc-device-status-sync"
+
+/**
+ * Sends only the registered phone's basic device metadata and battery percentage.
+ * No location, camera, microphone, photos, or files are collected by this worker.
+ */
+private object DeviceStatusSync {
+    fun enable(context: Context) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<DeviceStatusWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            DEVICE_STATUS_WORK,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+    }
+
+    fun disable(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(DEVICE_STATUS_WORK)
+    }
+}
+
+class DeviceStatusWorker(
+    context: Context,
+    params: WorkerParameters
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val deviceId = Store.deviceId ?: return Result.success()
+        if (Store.access.isNullOrBlank()) return Result.success()
+        return try {
+            FamilyApi.heartbeat(deviceId, Perms.deviceInfo(applicationContext))
+            Result.success()
+        } catch (error: Exception) {
+            if (error is Api.ApiError && error.code in 400..499) Result.failure()
+            else Result.retry()
+        }
     }
 }
 
