@@ -397,7 +397,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                     }
                     Switch(
                         checked = dailyAutoShare,
-                        enabled = deviceId.isNotBlank() && usageAccess,
+                        enabled = dailyAutoShare || (deviceId.isNotBlank() && usageAccess),
                         onCheckedChange = { enabled ->
                             dailyAutoShare = enabled
                             if (enabled) {
@@ -410,6 +410,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                         }
                     )
                 }
+                if (dailyAutoShare && !usageAccess) Text("Automatic sharing is paused because Usage Access is off. You can still switch it off here.", color = MaterialTheme.colorScheme.error)
                 Button(enabled = usageAccess && deviceId.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
                     scope.launch {
