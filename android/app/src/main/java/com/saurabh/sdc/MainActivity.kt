@@ -31,8 +31,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Blue, background = Navy, surface = Panel)) {
-                Surface(Modifier.fillMaxSize(), color = Navy) {
+            PremiumTheme {
+                Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
                     if (BuildConfig.APP_ROLE == "child") ChildFamilyApp() else ParentFamilyApp()
                 }
             }
