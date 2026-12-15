@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,15 +22,15 @@ import androidx.compose.ui.unit.sp
 object Premium {
     val Ink = Color(0xFF101827)
     val Deep = Color(0xFF172B46)
-    val Glass = Color(0xFF1D3553)
-    val Edge = Color(0xFF35516D)
-    val Blue = Color(0xFF35BDF2)
-    val Violet = Color(0xFF268CBF)
-    val Text = Color(0xFFF1F5F9)
-    val Muted = Color(0xFFA9BACB)
-    val Good = Color(0xFF21C78A)
-    val Bad = Color(0xFFFF6B7D)
-    val Warn = Color(0xFFFFC978)
+    val Glass = Color(0xFFFFFFFF)
+    val Edge = Color(0xFFDCE4ED)
+    val Blue = Color(0xFF159FD5)
+    val Violet = Color(0xFF2679B8)
+    val Text = Color(0xFF111827)
+    val Muted = Color(0xFF526174)
+    val Good = Color(0xFF138A62)
+    val Bad = Color(0xFFB42332)
+    val Warn = Color(0xFF9A5B00)
 }
 
 private val PremiumTypography = Typography(
@@ -42,23 +43,24 @@ private val PremiumTypography = Typography(
     bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 23.sp),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
     bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp),
-    labelMedium = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp),
-    labelSmall = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+    labelLarge = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
+    labelMedium = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.7.sp),
+    labelSmall = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
 )
 
 @Composable
 fun PremiumTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Premium.Blue,
-            onPrimary = Premium.Ink,
-            secondary = Premium.Good,
-            onSecondary = Premium.Ink,
-            background = Premium.Ink,
+        colorScheme = lightColorScheme(
+            primary = Premium.Deep,
+            onPrimary = Color.White,
+            secondary = Premium.Blue,
+            onSecondary = Color.White,
+            background = Color.White,
             onBackground = Premium.Text,
-            surface = Premium.Deep,
+            surface = Color.White,
             onSurface = Premium.Text,
+            surfaceVariant = Color(0xFFF1F5F9),
             onSurfaceVariant = Premium.Muted,
             outline = Premium.Edge,
             error = Premium.Bad
@@ -66,27 +68,21 @@ fun PremiumTheme(content: @Composable () -> Unit) {
         typography = PremiumTypography,
         shapes = Shapes(
             small = RoundedCornerShape(12.dp),
-            medium = RoundedCornerShape(19.dp),
-            large = RoundedCornerShape(26.dp)
+            medium = RoundedCornerShape(18.dp),
+            large = RoundedCornerShape(24.dp)
         )
     ) {
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF0D1726), Premium.Ink, Color(0xFF142A40))
-                )
-            )
-        ) { content() }
+        Box(Modifier.fillMaxSize().background(Color.White)) { content() }
     }
 }
 
 @Composable
 fun PremiumCard(content: @Composable ColumnScope.() -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(23.dp),
-        colors = CardDefaults.cardColors(containerColor = Premium.Glass),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        modifier = Modifier.fillMaxWidth().border(1.dp, Premium.Edge, RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             Modifier.fillMaxWidth().padding(18.dp),
@@ -105,18 +101,15 @@ fun PremiumEyebrow(text: String) {
 fun PremiumBrandMark() {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(54.dp).background(
-                Brush.linearGradient(listOf(Premium.Blue, Premium.Violet)),
-                CircleShape
-            ),
+            Modifier.size(48.dp).background(Premium.Blue, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text("S", fontSize = 26.sp, fontWeight = FontWeight.Black, color = Premium.Ink)
+            Text("S", fontSize = 25.sp, fontWeight = FontWeight.Black, color = Color.White)
         }
         Spacer(Modifier.width(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("SAURABH", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.2.sp, color = Premium.Text)
-            Text("DEVICE CONTROL", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = Premium.Muted)
+            Text("SAURABH", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp, color = Premium.Text)
+            Text("DEVICE CONTROL", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.7.sp, color = Premium.Muted)
         }
     }
 }
@@ -126,24 +119,24 @@ fun PremiumPrimaryButton(text: String, enabled: Boolean = true, onClick: () -> U
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().height(54.dp),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Premium.Blue,
-            contentColor = Premium.Ink,
-            disabledContainerColor = Premium.Edge,
-            disabledContentColor = Premium.Muted
+            containerColor = Premium.Deep,
+            contentColor = Color.White,
+            disabledContainerColor = Color(0xFFB9C4D0),
+            disabledContentColor = Color(0xFF526174)
         ),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp, pressedElevation = 0.dp)
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp, pressedElevation = 0.dp)
     ) {
-        Text(text, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
+        Text(text, fontWeight = FontWeight.Bold, letterSpacing = 0.15.sp)
     }
 }
 
 @Composable
 fun PremiumSectionHeader(eyebrow: String, title: String, subtitle: String = "") {
     Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+        Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 2.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(eyebrow.uppercase(), color = Premium.Blue, style = MaterialTheme.typography.labelMedium)
@@ -170,35 +163,36 @@ fun PremiumDashboardHeader(
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = Premium.Deep),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
             Column(
                 Modifier.fillMaxWidth().background(
-                    Brush.linearGradient(listOf(Color(0xFF1C3A59), Premium.Deep, Color(0xFF142A43)))
+                    Brush.linearGradient(listOf(Color(0xFF101827), Color(0xFF172B46), Color(0xFF203B5B)))
                 ).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PremiumBrandMark()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(Premium.Blue, CircleShape), contentAlignment = Alignment.Center) {
+                            Text("S", fontSize = 23.sp, fontWeight = FontWeight.Black, color = Color.White)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("SAURABH", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp, color = Color.White)
+                            Text("DEVICE CONTROL", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp, color = Color(0xFFD4DFEA))
+                        }
+                    }
                     Spacer(Modifier.weight(1f))
-                    Surface(shape = CircleShape, color = Premium.Ink.copy(alpha = 0.7f)) {
-                        Text(
-                            "  SECURE SPACE  ",
-                            Modifier.padding(vertical = 7.dp),
-                            color = Premium.Good,
-                            style = MaterialTheme.typography.labelSmall
-                        )
+                    Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.12f)) {
+                        Text("  SECURE SPACE  ", Modifier.padding(vertical = 7.dp), color = Color(0xFF8DE5C3), style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                Text(role.uppercase(), color = Premium.Blue, style = MaterialTheme.typography.labelLarge)
-                Text(headline, color = Premium.Text, style = MaterialTheme.typography.headlineSmall)
-                Text(subtitle, color = Premium.Muted, style = MaterialTheme.typography.bodyMedium)
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Text(role.uppercase(), color = Color(0xFF7BD7F8), style = MaterialTheme.typography.labelLarge)
+                Text(headline, color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                Text(subtitle, color = Color(0xFFD4DFEA), style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PremiumMetricTile(firstLabel, firstValue, Modifier.weight(1f))
                     PremiumMetricTile(secondLabel, secondValue, Modifier.weight(1f))
                 }
@@ -211,15 +205,44 @@ fun PremiumDashboardHeader(
 private fun PremiumMetricTile(label: String, value: String, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(17.dp),
-        colors = CardDefaults.cardColors(containerColor = Premium.Ink.copy(alpha = 0.82f))
+        shape = RoundedCornerShape(15.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.11f))
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(value, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text(label, color = Color(0xFFD4DFEA), style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+fun PremiumFeatureTile(
+    title: String,
+    subtitle: String,
+    symbol: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = false,
+    onClick: () -> Unit = {}
+) {
+    Card(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.aspectRatio(1f).border(1.dp, Premium.Edge, RoundedCornerShape(18.dp)),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White, disabledContainerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
-            Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            Modifier.fillMaxSize().padding(13.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(value, color = Premium.Blue, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-            Text(label, color = Premium.Muted, style = MaterialTheme.typography.labelSmall)
+            Box(Modifier.size(42.dp).background(Color(0xFFEAF6FC), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                Text(symbol, color = Premium.Deep, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, color = Premium.Text, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
