@@ -61,6 +61,7 @@ object FamilyApi {
         call("POST", "/family/screen-time", JSONObject().put("device_id", deviceId).put("report_date", date).put("total_minutes", minutes))
     }
     fun notifications() = JSONArray(call("GET", "/me/notifications"))
+    fun markNotificationRead(id: String) { call("POST", "/me/notifications/$id/read") }
     fun profile() = obj("GET", "/me")
     fun security() = obj("GET", "/me/security")
     fun deleteAccount() { call("DELETE", "/me", JSONObject().put("confirm", "DELETE")) }
