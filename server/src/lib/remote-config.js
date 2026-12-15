@@ -18,10 +18,10 @@ export const remoteConfigSchema = z.object({
   brand: z.object({ name: z.string().trim().min(1).max(40), tagline: z.string().trim().max(100) }).strict(),
   messages: z.object({ dashboardNotice: z.string().trim().max(240), supportMessage: z.string().trim().max(240) }).strict(),
   features: z.object({
-    deviceStatus: z.boolean(), batteryStatus: z.boolean(), screenTimeSummaries: z.boolean(),
+    deviceStatus: z.literal(true), batteryStatus: z.literal(true), screenTimeSummaries: z.literal(true),
     locationSharing: z.literal(false), safeZones: z.literal(false), appUsageReports: z.literal(false),
-    appRestrictions: z.literal(false), webFiltering: z.literal(false), activityAlerts: z.boolean(),
-    selectedFileSharing: z.boolean(),
+    appRestrictions: z.literal(false), webFiltering: z.literal(false), activityAlerts: z.literal(true),
+    selectedFileSharing: z.literal(true),
     liveCamera: z.literal(false), liveMicrophone: z.literal(false), screenMirroring: z.literal(false)
   }).strict()
 }).strict();
