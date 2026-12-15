@@ -3,8 +3,8 @@ android {
     namespace = "com.saurabh.sdc"; compileSdk = 34
     defaultConfig {
         applicationId = "com.saurabh.sdc"; minSdk = 26; targetSdk = 34; versionCode = 1; versionName = "1.0.0"
-        buildConfigField("String", "API_URL", "\"${(project.findProperty("sdcApiUrl") as String? ?: "https://YOUR-SDC-API.onrender.com").trimEnd('/')}\"")
-        buildConfigField("String", "WEB_URL", "\"${(project.findProperty("sdcWebUrl") as String? ?: "https://YOUR-GITHUB-PAGES-URL").trimEnd('/')}\"")
+        buildConfigField("String", "API_URL", "\"${(project.findProperty("sdcApiUrl") as String? ?: "https://sdc-consent-api-live.onrender.com").trimEnd('/')}\"")
+        buildConfigField("String", "WEB_URL", "\"${(project.findProperty("sdcWebUrl") as String? ?: "https://sdc-consent-website.onrender.com").trimEnd('/')}\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
