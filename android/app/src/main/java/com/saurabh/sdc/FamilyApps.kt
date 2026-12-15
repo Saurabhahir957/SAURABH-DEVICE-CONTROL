@@ -295,6 +295,20 @@ private fun ParentDashboard(onLogout: () -> Unit) {
     )
 }
 
+private fun normalizeInvitationCode(raw: String): String {
+    val text = raw.trim()
+    val fromUri = runCatching {
+        if (text.contains("://")) {
+            val uri = android.net.Uri.parse(text)
+            uri.getQueryParameter("token")
+                ?: uri.getQueryParameter("code")
+                ?: uri.lastPathSegment
+        } else null
+    }.getOrNull()
+    val candidate = fromUri ?: text.substringAfterLast(':', text)
+    return candidate.trim().trim('"', '\'').filterNot { it.isWhitespace() }
+}
+
 @Composable
 private fun ChildDashboard(onLogout: () -> Unit) {
     val context = LocalContext.current
@@ -309,8 +323,12 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     var showDeleteDialog by remember { mutableStateOf(false) }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (!result.contents.isNullOrBlank()) {
-            inviteCode = result.contents
-            message = "Invitation QR scanned. Review the invitation before accepting."
+            inviteCode = normalizeInvitationCode(result.contents)
+            message = if (inviteCode.length in 40..60)
+                "QR scanned successfully. Check the code, then tap Accept invitation & connect."
+            else "This QR does not contain a valid SDC invitation code. Ask the parent to create a fresh QR."
+        } else {
+            message = "QR scan cancelled. You can enter the one-time code manually."
         }
     }
 
@@ -320,7 +338,6 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                 childLinks = onIo { FamilyApi.links() }.optJSONArray("child_links") ?: JSONArray()
                 usageAccess = UsageAccess.hasAccess(context)
                 dailyAutoShare = Store.dailyScreenTimeSync
-                message = ""
             } catch (e: Exception) { message = e.message ?: "Could not refresh family status" }
         }
     }
@@ -344,18 +361,45 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                 Button(modifier = Modifier.fillMaxWidth(), onClick = {
                     qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan your parent's SDC invitation").setBeepEnabled(false).setOrientationLocked(false))
                 }) { Text("Scan parent QR invitation") }
-                OutlinedTextField(inviteCode, { inviteCode = it.trim() }, label = { Text("Or enter one-time invitation code") }, modifier = Modifier.fillMaxWidth())
-                Button(enabled = !busy && inviteCode.length >= 40, modifier = Modifier.fillMaxWidth(), onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            onIo { FamilyApi.acceptInvite(inviteCode) }
-                            inviteCode = ""; message = "Family link accepted. You can end it any time."
-                            refreshLinks()
-                        } catch (e: Exception) { message = e.message ?: "Could not accept invitation" }
-                        finally { busy = false }
+                OutlinedTextField(
+                    inviteCode,
+                    { inviteCode = it },
+                    label = { Text("Or enter one-time invitation code") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Button(enabled = !busy && inviteCode.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
+                    val code = normalizeInvitationCode(inviteCode)
+                    if (code.length !in 40..60) {
+                        message = "Invalid invitation code. Paste the full one-time code or scan the parent's QR again."
+                    } else {
+                        busy = true
+                        message = "Connecting securely… please wait."
+                        scope.launch {
+                            try {
+                                val accepted = onIo { FamilyApi.acceptInvite(code) }
+                                inviteCode = ""
+                                message = if (accepted.optString("status") == "active")
+                                    "Connected successfully! Your family link is active. You can end it any time."
+                                else "Invitation accepted. Refreshing family connection status…"
+                                refreshLinks()
+                            } catch (e: Exception) {
+                                message = when (e) {
+                                    is Api.ApiError -> when (e.code) {
+                                        400 -> e.message ?: "Use a separate Child account to accept this invitation."
+                                        401 -> "Session expired. Sign out and sign in to the Child account again."
+                                        410 -> "This invitation has expired or was already used. Ask the parent to create a new QR/code."
+                                        else -> "Connection failed (" + e.code + "): " + (e.message ?: "Please try again.")
+                                    }
+                                    else -> e.message ?: "Could not connect. Check your internet and try again."
+                                }
+                            } finally { busy = false }
+                        }
                     }
-                }) { Text(if (busy) "Connecting…" else "Review and accept invitation") }
+                }) { Text(if (busy) "Connecting…" else "Accept invitation & connect") }
+                if (message.isNotBlank()) {
+                    Text(message, color = if (message.contains("failed", true) || message.contains("invalid", true) || message.contains("expired", true) || message.contains("error", true)) MaterialTheme.colorScheme.error else AppBlue)
+                }
                 Text("Accept only an invitation from a parent or guardian you know.")
             }
         }
