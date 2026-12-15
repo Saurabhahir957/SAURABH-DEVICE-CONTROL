@@ -6,6 +6,7 @@ import { config } from './config.js';
 import { errorHandler } from './middleware.js';
 import { r as auth } from './routes/auth.js';
 import { r as devices } from './routes/devices.js';
+import { r as childDevices } from './routes/child-devices.js';
 import { r as sessions } from './routes/sessions.js';
 import { r as media } from './routes/media.js';
 import { r as admin } from './routes/admin.js';
@@ -30,6 +31,7 @@ app.use(rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-7', leg
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'sdc-consent-api' }));
 app.use('/auth', auth);
 app.use('/devices', devices);
+app.use('/child-devices', childDevices);
 app.use('/sessions', sessions);
 app.use('/media', media);
 app.use('/admin', admin);
