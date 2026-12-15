@@ -11,7 +11,7 @@ import {
 } from './pages/Portal.jsx';
 import {
   Overview, Devices as AdminDevices, DeviceDetail as AdminDeviceDetail,
-  Users, Sessions as AdminSessions, SecurityCenter, Audit
+  Users, Sessions as AdminSessions, SecurityCenter, Audit, RemoteConfig
 } from './pages/Admin.jsx';
 
 const MeContext = createContext(null);
@@ -73,7 +73,7 @@ function AdminLayout() {
   const loc = useLocation();
   const links = [
     ['/admin','Overview'], ['/admin/devices','Devices'], ['/admin/users','Users'],
-    ['/admin/sessions','Sessions'], ['/admin/security','Security center'], ['/admin/audit','Audit logs']
+    ['/admin/sessions','Sessions'], ['/admin/security','Security center'], ['/admin/audit','Audit logs'], ['/admin/settings','Cloud settings']
   ];
   return <div className="shell">
     <aside className="side"><Link to="/admin" className="brand">SDC · ADMIN</Link>
@@ -132,6 +132,7 @@ export default function App() {
           <Route path="sessions" element={<AdminSessions />} />
           <Route path="security" element={<SecurityCenter />} />
           <Route path="audit" element={<Audit />} />
+          <Route path="settings" element={<RemoteConfig />} />
         </Route>
       </Route>
     </Route>
