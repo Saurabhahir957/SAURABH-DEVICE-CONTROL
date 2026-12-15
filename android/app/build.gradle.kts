@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "com.saurabh.sdc"; compileSdk = 34
     defaultConfig {
-        applicationId = "com.saurabh.sdc"; minSdk = 26; targetSdk = 34; versionCode = 1; versionName = "1.0.0"
+        applicationId = "com.saurabh.sdc"; minSdk = 26; targetSdk = 34; versionCode = 2; versionName = "2.0.0"
         buildConfigField("String", "API_URL", "\"${(project.findProperty("sdcApiUrl") as String? ?: "https://sdc-consent-api-live.onrender.com").trimEnd('/')}\"")
         buildConfigField("String", "WEB_URL", "\"${(project.findProperty("sdcWebUrl") as String? ?: "https://sdc-consent-website.onrender.com").trimEnd('/')}\"")
     }
