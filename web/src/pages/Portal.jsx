@@ -27,13 +27,13 @@ export function DeviceDetail() {
     <Card title="Permission history"><Table rows={hist} empty="No changes recorded." cols={[['When', r => new Date(r.created_at).toLocaleString()], ['Permission', r => r.metadata.permission], ['New status', r => r.metadata.status]]} /></Card></>);
 }
 export function Sessions() {
-  const { me } = useMe(); const { data, error, reload } = useApi('/sessions', 5000); const [e, setE] = useState('');
-  const call = async (path, body) => { setE(''); try { await api(path, { method: 'POST', body }); reload(); } catch (x) { setE(x.message); } };
+  const { me } = useMe(); const { data, error, reload } = useApi('/sessions', 5000); const [e, setE] = useState(''), [busyPath, setBusyPath] = useState('');
+  const call = async (path, body) => { if (busyPath) return; setBusyPath(path); setE(''); try { await api(path, { method: 'POST', body }); await reload(); } catch (x) { setE(x.message); } finally { setBusyPath(''); } };
   const active = (data || []).filter(s => s.status === 'active');
   return (<><h1>Assistance sessions</h1><Err e={error || e} />
-    {active.map(s => <div key={s.id} className="live" role="status"><span><b>● {s.kind} session is live.</b> You can end it at any time.</span><button className="btn danger" onClick={() => call(`/sessions/${s.id}/end`)}>End session</button></div>)}
+    {active.map(s => <div key={s.id} className="live" role="status"><span><b>● {s.kind} session is live.</b> You can end it at any time.</span><button className="btn danger" disabled={!!busyPath} onClick={() => call(`/sessions/${s.id}/end`)}>{busyPath ? "Ending…" : "End session"}</button></div>)}
     <Table rows={data} empty="No assistance requests." cols={[['Requested', s => new Date(s.requested_at).toLocaleString()], ['Type', s => s.kind], ['Status', s => s.status],
-      ['Action', s => s.status === 'requested' && s.user_id === me.id ? <span className="inline"><button className="btn" onClick={() => call(`/sessions/${s.id}/approve`, { approve: true })}>Approve</button><button className="btn ghost" onClick={() => call(`/sessions/${s.id}/approve`, { approve: false })}>Deny</button></span> : ['approved', 'active'].includes(s.status) ? <button className="btn ghost" onClick={() => call(`/sessions/${s.id}/end`)}>End</button> : '—']]} /></>);
+      ['Action', s => s.status === 'requested' && s.user_id === me.id ? <span className="inline"><button className="btn" disabled={!!busyPath} onClick={() => call(`/sessions/${s.id}/approve`, { approve: true })}>{busyPath ? "Working…" : "Approve"}</button><button className="btn ghost" disabled={!!busyPath} onClick={() => call(`/sessions/${s.id}/approve`, { approve: false })}>Deny</button></span> : ['approved', 'active'].includes(s.status) ? <button className="btn ghost" disabled={!!busyPath} onClick={() => call(`/sessions/${s.id}/end`)}>End</button> : '—']]} /></>);
 }
 function Thumb({ m, path = '/media/' }) {
   const [u, setU] = useState(''); useEffect(() => { if (m.mime_type?.startsWith('image/')) api(path + m.id + '/url').then(r => setU(r.url)).catch(() => {}); }, [m.id]);
