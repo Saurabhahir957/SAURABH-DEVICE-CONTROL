@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { db } from '../db.js'; import { wrap, requireAuth, requireAdmin, audit, HttpError } from '../middleware.js'; import { ONLINE_WINDOW_MS, isOnline } from '../lib/security.js';
 export const r = Router(); r.use(requireAuth, requireAdmin);
 const count = async (q) => (await q).count ?? 0;
@@ -36,3 +37,50 @@ r.get('/media/:id/url', wrap(async (req, res) => {
 }));
 r.get('/security-events', wrap(async (_req, res) => { const { data } = await db.from('security_events').select('*').order('created_at', { ascending: false }).limit(200); res.json(data); }));
 r.get('/audit-logs', wrap(async (_req, res) => { const { data } = await db.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(300); res.json(data); }));
+
+const { z } = await import('zod');
+const remoteConfigSchema = z.object({
+  version: z.literal(1),
+  brand: z.object({
+    name: z.string().trim().min(1).max(40),
+    tagline: z.string().trim().max(100)
+  }).strict(),
+  messages: z.object({
+    dashboardNotice: z.string().trim().max(240),
+    supportMessage: z.string().trim().max(240)
+  }).strict(),
+  features: z.object({
+    deviceStatus: z.boolean(),
+    batteryStatus: z.boolean(),
+    screenTimeSummaries: z.boolean(),
+    locationSharing: z.boolean(),
+    safeZones: z.boolean(),
+    appUsageReports: z.boolean(),
+    appRestrictions: z.boolean(),
+    webFiltering: z.boolean(),
+    activityAlerts: z.boolean(),
+    selectedFileSharing: z.boolean(),
+    liveCamera: z.literal(false),
+    liveMicrophone: z.literal(false),
+    screenMirroring: z.literal(false)
+  }).strict()
+}).strict();
+
+r.get('/app-config', wrap(async (_req, res) => {
+  const { data, error } = await db.from('app_remote_config')
+    .select('config,updated_at,updated_by').eq('id', 'global').maybeSingle();
+  if (error) throw error;
+  res.set('Cache-Control', 'no-store');
+  res.json({ config: data?.config || null, updated_at: data?.updated_at || null, updated_by: data?.updated_by || null });
+}));
+
+r.put('/app-config', wrap(async (req, res) => {
+  const config = remoteConfigSchema.parse(req.body);
+  const { data, error } = await db.from('app_remote_config').upsert({
+    id: 'global', config, updated_by: req.user.id, updated_at: new Date().toISOString()
+  }, { onConflict: 'id' }).select('config,updated_at,updated_by').single();
+  if (error) throw error;
+  await audit(req, 'admin.remote_config_updated', { version: config.version });
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, ...data });
+}));
