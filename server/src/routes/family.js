@@ -105,6 +105,7 @@ r.get('/links', wrap(async (req, res) => {
   res.json({ parent_links: asParent.data || [], child_links: asChild.data || [] });
 }));
 
+// Either side may unlink. Parent loses all child-device visibility immediately.
 r.post('/links/:id/revoke', wrap(async (req, res) => {
   const { data: link, error: findError } = await db.from('family_links').select('*')
     .eq('id', req.params.id).in('status', ['active']).or(`parent_user_id.eq.${req.user.id},child_user_id.eq.${req.user.id}`).maybeSingle();
@@ -143,8 +144,11 @@ r.get('/links/:id/devices', wrap(async (req, res) => {
     if (result.error) throw result.error;
     permissions = result.data || [];
   }
+  const consents = ids.length ? await db.from('family_screen_time_consents')
+    .select('device_id,status,updated_at').in('device_id', ids) : { data: [], error: null };
+  if (consents.error) throw consents.error;
   res.set('Cache-Control', 'no-store');
-  res.json({ devices: devices || [], permissions });
+  res.json({ devices: devices || [], permissions, screen_time_consents: consents.data || [] });
 }));
 
 r.get('/links/:id/screen-time', wrap(async (req, res) => {
@@ -159,6 +163,43 @@ r.get('/links/:id/screen-time', wrap(async (req, res) => {
   res.json(data || []);
 }));
 
+// Child reads and changes consent for daily aggregate screen-time sharing.
+r.get('/screen-time-consent', wrap(async (req, res) => {
+  const deviceId = z.string().uuid().parse(req.query.device_id);
+  const { data: device, error: deviceError } = await db.from('devices').select('id')
+    .eq('id', deviceId).eq('user_id', req.user.id).is('revoked_at', null).maybeSingle();
+  if (deviceError) throw deviceError;
+  if (!device) throw new HttpError(404, 'Your registered device was not found');
+  const { data, error } = await db.from('family_screen_time_consents').select('status,updated_at')
+    .eq('device_id', deviceId).eq('child_user_id', req.user.id).maybeSingle();
+  if (error) throw error;
+  res.set('Cache-Control', 'no-store');
+  res.json({ status: data?.status || 'denied', updated_at: data?.updated_at || null });
+}));
+
+r.post('/screen-time-consent', wrap(async (req, res) => {
+  const body = z.object({ device_id: z.string().uuid(), status: z.enum(['granted','denied']) }).parse(req.body);
+  const { data: device, error: deviceError } = await db.from('devices').select('id')
+    .eq('id', body.device_id).eq('user_id', req.user.id).is('revoked_at', null).maybeSingle();
+  if (deviceError) throw deviceError;
+  if (!device) throw new HttpError(404, 'Your registered device was not found');
+  const { data: links, error: linksError } = await db.from('family_links').select('id')
+    .eq('child_user_id', req.user.id).eq('status', 'active');
+  if (linksError) throw linksError;
+  if (body.status === 'granted' && !links?.length) throw new HttpError(409, 'Connect to a parent before granting screen-time sharing');
+  const { data, error } = await db.from('family_screen_time_consents').upsert({
+    device_id: body.device_id, child_user_id: req.user.id,
+    status: body.status, updated_at: new Date().toISOString()
+  }, { onConflict: 'device_id' }).select('device_id,status,updated_at').single();
+  if (error) throw error;
+  if (body.status === 'denied') {
+    await db.from('screen_time_daily').delete().eq('device_id', body.device_id);
+  }
+  await audit(req, 'family.screen_time_consent_changed', { device_id: body.device_id, status: body.status });
+  res.set('Cache-Control', 'no-store');
+  res.json(data);
+}));
+
 r.post('/screen-time', wrap(async (req, res) => {
   const body = z.object({
     device_id: z.string().uuid(),
@@ -169,6 +210,7 @@ r.post('/screen-time', wrap(async (req, res) => {
   if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== body.report_date) {
     throw new HttpError(400, 'Invalid report date');
   }
+  // Accept the child's local calendar date (including UTC+14) while rejecting future reports.
   const latestAllowed = new Date(Date.now() + 14 * 60 * 60_000).toISOString().slice(0, 10);
   const oldest = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
   if (body.report_date > latestAllowed || body.report_date < oldest) throw new HttpError(400, 'Report date must be within the last 30 days');
@@ -176,6 +218,10 @@ r.post('/screen-time', wrap(async (req, res) => {
     .eq('id', body.device_id).eq('user_id', req.user.id).is('revoked_at', null).maybeSingle();
   if (deviceError) throw deviceError;
   if (!device) throw new HttpError(404, 'Your linked device was not found');
+  const { data: consent, error: consentError } = await db.from('family_screen_time_consents')
+    .select('status').eq('device_id', body.device_id).eq('child_user_id', req.user.id).maybeSingle();
+  if (consentError) throw consentError;
+  if (consent?.status !== 'granted') throw new HttpError(403, 'Screen-time sharing has not been approved by the child');
   const { data, error } = await db.from('screen_time_daily').upsert({
     child_user_id: req.user.id, device_id: body.device_id,
     report_date: body.report_date, total_minutes: body.total_minutes, collected_at: new Date().toISOString()
