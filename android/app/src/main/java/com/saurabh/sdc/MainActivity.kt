@@ -165,6 +165,10 @@ private fun OwnerDashboard() {
                     Text(item.optString("purpose", "Consent request"), style = MaterialTheme.typography.titleMedium)
                     Text("Status: " + item.optString("status") + " · Expires: " + item.optString("expires_at"))
                     Text("Requested: " + item.optJSONArray("requested").let { a -> (0 until (a?.length() ?: 0)).joinToString { a!!.optString(it) } })
+                    item.optJSONObject("device_context")?.let { info ->
+                        Text("Recipient device: " + info.optString("device_type") + " · " + info.optString("os"))
+                        Text("Browser: " + info.optString("browser") + " · Language: " + info.optString("language"))
+                    }
                     item.optJSONObject("shared_location")?.let { loc ->
                         Text("Location shared: " + item.optString("location_shared_at"))
                         Text("Latitude: " + loc.optDouble("latitude") + " · Longitude: " + loc.optDouble("longitude"))
