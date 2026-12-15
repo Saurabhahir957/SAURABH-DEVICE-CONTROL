@@ -2,6 +2,8 @@ package com.saurabh.sdc
 
 import android.content.Context
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Bitmap
 import android.provider.Settings
 import android.app.AppOpsManager
@@ -171,6 +173,11 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                     val qr = remember(token) { makeQr(token) }
                     qr?.let { Image(it.asImageBitmap(), "One-time family invitation QR", Modifier.size(190.dp).align(Alignment.CenterHorizontally)) }
                     Text("One-time code: $token", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("SDC one-time invitation code", token))
+                        message = "One-time code copied. It expires in 10 minutes."
+                    }) { Text("Copy one-time code") }
                     Text("Expires: " + data.optString("expires_at"), style = MaterialTheme.typography.bodySmall)
                     Button(modifier = Modifier.fillMaxWidth(), onClick = {
                         val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "SDC family invitation code: $token") }
