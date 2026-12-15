@@ -7,6 +7,7 @@ import android.provider.Settings
 import android.app.AppOpsManager
 import android.content.pm.PackageManager
 import android.os.Process
+import android.os.Build
 import android.app.usage.UsageStatsManager
 import android.icu.util.Calendar
 import androidx.compose.foundation.Image
@@ -99,6 +100,7 @@ private fun AuthPanel(title: String, onAuthenticated: () -> Unit) {
 
 @Composable
 private fun ParentDashboard(onLogout: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var invite by remember { mutableStateOf<JSONObject?>(null) }
     var links by remember { mutableStateOf(JSONArray()) }
@@ -159,7 +161,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                     Text("Expires: " + data.optString("expires_at"), style = MaterialTheme.typography.bodySmall)
                     Button(modifier = Modifier.fillMaxWidth(), onClick = {
                         val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "SDC family invitation code: $token") }
-                        LocalContext.current.startActivity(Intent.createChooser(share, "Share family invitation"))
+                        context.startActivity(Intent.createChooser(share, "Share family invitation"))
                     }) { Text("Share invitation code") }
                 }
             }
@@ -235,7 +237,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
             Card(colors = CardDefaults.cardColors(containerColor = AppPanel)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Account and security", style = MaterialTheme.typography.titleMedium)
-                    Text("Parent account: " + runCatching { FamilyApi.profile().optString("email") }.getOrDefault("Refresh to load"))
+                    Text("Account settings and security history")
                     Button(onClick = {
                         scope.launch { try { val s = onIo { FamilyApi.security() }; message = "Security events loaded: " + s.optJSONArray("logins")?.length().orZero() } catch (e: Exception) { message = e.message ?: "Security details unavailable" } }
                     }) { Text("Load security history") }
