@@ -11,6 +11,9 @@ import android.os.Build
 import android.app.usage.UsageStatsManager
 import android.icu.util.Calendar
 import androidx.compose.foundation.Image
+import androidx.activity.compose.rememberLauncherForActivityResult
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -260,6 +263,12 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var deviceId by remember { mutableStateOf(Store.deviceId ?: "") }
     var usageAccess by remember { mutableStateOf(UsageAccess.hasAccess(context)) }
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        if (!result.contents.isNullOrBlank()) {
+            inviteCode = result.contents
+            message = "Invitation QR scanned. Review the invitation before accepting."
+        }
+    }
 
     fun refreshLinks() {
         scope.launch {
@@ -287,7 +296,10 @@ private fun ChildDashboard(onLogout: () -> Unit) {
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Connect to a parent", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(inviteCode, { inviteCode = it.trim() }, label = { Text("One-time invitation code") }, modifier = Modifier.fillMaxWidth())
+                Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                    qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan your parent's SDC invitation").setBeepEnabled(false).setOrientationLocked(false))
+                }) { Text("Scan parent QR invitation") }
+                OutlinedTextField(inviteCode, { inviteCode = it.trim() }, label = { Text("Or enter one-time invitation code") }, modifier = Modifier.fillMaxWidth())
                 Button(enabled = !busy && inviteCode.length >= 40, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
                     scope.launch {
