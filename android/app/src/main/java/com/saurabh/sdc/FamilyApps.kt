@@ -121,6 +121,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
     var selectedLink by remember { mutableStateOf("") }
     var devices by remember { mutableStateOf(JSONArray()) }
     var permissions by remember { mutableStateOf(JSONArray()) }
+    var screenTimeConsents by remember { mutableStateOf(JSONArray()) }
     var reports by remember { mutableStateOf(JSONArray()) }
     var checkins by remember { mutableStateOf(JSONArray()) }
     var notifications by remember { mutableStateOf(JSONArray()) }
@@ -145,6 +146,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                 val result = onIo { FamilyApi.devices(id) }
                 devices = result.optJSONArray("devices") ?: JSONArray()
                 permissions = result.optJSONArray("permissions") ?: JSONArray()
+                screenTimeConsents = result.optJSONArray("screen_time_consents") ?: JSONArray()
                 reports = onIo { FamilyApi.screenTime(id) }
                 checkins = onIo { FamilyApi.checkins(id) }
                 message = ""
@@ -233,6 +235,12 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                 val p = permissions.optJSONObject(i) ?: JSONObject()
                 Text(p.optString("permission") + ": " + p.optString("status") + " · " + p.optString("updated_at"))
             }
+            Text("Daily screen-time consent", style = MaterialTheme.typography.titleSmall)
+            if (screenTimeConsents.length() == 0) Text("No child approval recorded yet.")
+            for (i in 0 until screenTimeConsents.length()) {
+                val consent = screenTimeConsents.optJSONObject(i) ?: JSONObject()
+                Text("Device " + consent.optString("device_id").take(8) + " · " + consent.optString("status") + " · " + consent.optString("updated_at"))
+            }
             Text("Daily screen-time totals", style = MaterialTheme.typography.titleMedium)
             if (reports.length() == 0) Text("No screen-time report yet. Child must enable Usage Access and choose to sync a daily total.")
             for (i in 0 until reports.length()) {
@@ -320,6 +328,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     var deviceId by remember { mutableStateOf(Store.deviceId ?: "") }
     var usageAccess by remember { mutableStateOf(UsageAccess.hasAccess(context)) }
     var dailyAutoShare by remember { mutableStateOf(Store.dailyScreenTimeSync) }
+    var screenTimeConsent by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (!result.contents.isNullOrBlank()) {
@@ -338,6 +347,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                 childLinks = onIo { FamilyApi.links() }.optJSONArray("child_links") ?: JSONArray()
                 usageAccess = UsageAccess.hasAccess(context)
                 dailyAutoShare = Store.dailyScreenTimeSync
+                screenTimeConsent = if (deviceId.isNotBlank()) onIo { FamilyApi.screenTimeConsent(deviceId).optString("status") == "granted" } else false
             } catch (e: Exception) { message = e.message ?: "Could not refresh family status" }
         }
     }
@@ -416,6 +426,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                             val registered = onIo { FamilyApi.registerDevice(Build.MANUFACTURER + " " + Build.MODEL, info) }
                             deviceId = registered.optString("id"); Store.deviceId = deviceId
                             message = "This phone is registered to your child account."
+                            refreshLinks()
                         } catch (e: Exception) { message = e.message ?: "Device registration failed" }
                         finally { busy = false }
                     }
@@ -433,8 +444,56 @@ private fun ChildDashboard(onLogout: () -> Unit) {
 
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Permission Centre", style = MaterialTheme.typography.titleLarge)
+                Text("You decide what this phone shares. Your choice is saved to your account and shown on the linked parent's dashboard.")
+                Text("Daily screen-time total", style = MaterialTheme.typography.titleMedium)
+                Text("Shares one total number of minutes per day only. It does not share app names, websites, messages, photos or activity details.")
+                Text("Approval: " + if (screenTimeConsent) "Allowed" else "Not allowed")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !busy && deviceId.isNotBlank() && activeLinks > 0 && !screenTimeConsent,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    onIo { FamilyApi.setScreenTimeConsent(deviceId, true) }
+                                    screenTimeConsent = true
+                                    message = "You allowed sharing of the daily screen-time total. Automatic sharing remains off until you enable it."
+                                } catch (e: Exception) { message = e.message ?: "Could not save permission" }
+                                finally { busy = false }
+                            }
+                        }
+                    ) { Text("Allow") }
+                    OutlinedButton(
+                        enabled = !busy && deviceId.isNotBlank() && screenTimeConsent,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    onIo { FamilyApi.setScreenTimeConsent(deviceId, false) }
+                                    DailyScreenTimeSync.disable(context)
+                                    dailyAutoShare = false
+                                    screenTimeConsent = false
+                                    message = "Permission declined/revoked. Screen-time sharing is stopped."
+                                } catch (e: Exception) { message = e.message ?: "Could not update permission" }
+                                finally { busy = false }
+                            }
+                        }
+                    ) { Text("Decline / Revoke") }
+                }
+                if (deviceId.isBlank()) Text("Register this phone first to manage permissions.", color = AppBlue)
+                else if (activeLinks == 0) Text("Connect to a parent account before allowing sharing.", color = AppBlue)
+                Text("You can change this decision any time.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Screen-time summary", style = MaterialTheme.typography.titleLarge)
-                Text(if (usageAccess) "Usage Access is enabled. Only a daily total in minutes is shared when you press the sync button." else "Usage Access is off. You must enable it in Android Settings before sending a daily total.")
+                Text(if (usageAccess) "Usage Access is enabled." else "Usage Access is off. Enable it in Android Settings before sharing a total.")
+                Text(if (screenTimeConsent) "Your Permission Centre approval is active." else "Permission Centre approval is required before any total can be shared.")
                 Button(modifier = Modifier.fillMaxWidth(), onClick = {
                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 }) { Text("Open Usage Access settings") }
@@ -449,10 +508,10 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                     }
                     Switch(
                         checked = dailyAutoShare,
-                        enabled = dailyAutoShare || (deviceId.isNotBlank() && usageAccess),
+                        enabled = dailyAutoShare || (deviceId.isNotBlank() && usageAccess && screenTimeConsent && activeLinks > 0),
                         onCheckedChange = { enabled ->
                             dailyAutoShare = enabled
-                            if (enabled) {
+                            if (enabled && screenTimeConsent) {
                                 DailyScreenTimeSync.enable(context)
                                 message = "Daily aggregate sharing enabled. You can switch it off any time."
                             } else {
@@ -463,7 +522,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                     )
                 }
                 if (dailyAutoShare && !usageAccess) Text("Automatic sharing is paused because Usage Access is off. You can still switch it off here.", color = MaterialTheme.colorScheme.error)
-                Button(enabled = usageAccess && deviceId.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                Button(enabled = usageAccess && deviceId.isNotBlank() && screenTimeConsent && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
                     scope.launch {
                         try {
