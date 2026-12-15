@@ -51,7 +51,7 @@ r.post('/', requireOwnerInstall, wrap(async (req, res) => {
 
 r.get('/mine', requireOwnerInstall, wrap(async (req, res) => {
   const { data, error } = await db.from('consent_requests')
-    .select('id,purpose,requested,duration_minutes,status,created_at,expires_at,decided_at,approved')
+    .select('id,purpose,requested,duration_minutes,status,created_at,expires_at,decided_at,approved,shared_location,location_shared_at')
     .eq('owner_install_id', req.ownerInstall.id).order('created_at', { ascending: false }).limit(50);
   if (error) throw error;
   res.json(data || []);
@@ -66,6 +66,30 @@ r.get('/:token', wrap(async (req, res) => {
   if (!data || new Date(data.expires_at).getTime() <= Date.now() || data.status !== 'pending') throw new HttpError(410, 'This consent link has expired or was already answered');
   res.set('Cache-Control', 'no-store');
   res.json(data);
+}));
+
+r.post('/:token/location', wrap(async (req, res) => {
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(req.params.token)) throw new HttpError(404, 'Consent request not found');
+  const body = z.object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    accuracy_m: z.number().positive().max(100000).optional()
+  }).parse(req.body);
+  const { data: row, error } = await db.from('consent_requests')
+    .select('id,requested,approved,status,expires_at')
+    .eq('token_hash', hash(req.params.token)).maybeSingle();
+  if (error) throw error;
+  if (!row || row.status !== 'approved' || !row.requested.includes('location_once') || !row.approved.includes('location_once') || new Date(row.expires_at).getTime() <= Date.now()) {
+    throw new HttpError(403, 'Location sharing was not approved or this request has expired');
+  }
+  const sharedAt = new Date().toISOString();
+  const { error: saveError } = await db.from('consent_requests').update({
+    shared_location: { latitude: body.latitude, longitude: body.longitude, accuracy_m: body.accuracy_m ?? null },
+    location_shared_at: sharedAt
+  }).eq('id', row.id).eq('status', 'approved');
+  if (saveError) throw saveError;
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, shared_at: sharedAt, message: 'Your one-time location was shared with the requesting owner.' });
 }));
 
 r.post('/:token/respond', wrap(async (req, res) => {
