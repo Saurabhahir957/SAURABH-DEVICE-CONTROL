@@ -143,7 +143,7 @@ r.get('/links/:id/screen-time', wrap(async (req, res) => {
 r.post('/screen-time', wrap(async (req, res) => {
   const body = z.object({
     device_id: z.string().uuid(),
-    report_date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+    report_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     total_minutes: z.number().int().min(0).max(1440)
   }).parse(req.body);
   const date = new Date(`${body.report_date}T00:00:00.000Z`);
