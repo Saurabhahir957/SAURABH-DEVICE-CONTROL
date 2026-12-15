@@ -46,9 +46,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val AppBg = androidx.compose.ui.graphics.Color(0xFF07101F)
-private val AppPanel = androidx.compose.ui.graphics.Color(0xFF111E32)
-private val AppBlue = androidx.compose.ui.graphics.Color(0xFF79AFFF)
+private val AppBg = androidx.compose.ui.graphics.Color(0xFF101827)
+private val AppPanel = androidx.compose.ui.graphics.Color(0xFF172B46)
+private val AppBlue = androidx.compose.ui.graphics.Color(0xFF35BDF2)
 
 private suspend fun <T> onIo(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
@@ -200,9 +200,17 @@ private fun ParentDashboard(onLogout: () -> Unit) {
     LaunchedEffect(Unit) { loadLinks() }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("SDC PARENT", color = AppBlue, style = MaterialTheme.typography.labelLarge)
-        Text("Family dashboard", style = MaterialTheme.typography.headlineMedium)
-        Text("Family links are created by you and activated only after the child signs in with their own account and accepts the invitation.")
+        PremiumDashboardHeader(
+            role = "PARENT CONSOLE",
+            headline = "Family dashboard",
+            subtitle = "Create trusted family links, review approved device information and manage permissions with clarity.",
+            firstLabel = "Linked children",
+            firstValue = links.length().toString(),
+            secondLabel = "Notifications",
+            secondValue = notifications.length().toString()
+        )
+        Text("YOUR FAMILY", color = AppBlue, style = MaterialTheme.typography.labelLarge)
+        Text("Connections & activity", style = MaterialTheme.typography.titleLarge)
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Link a child account", style = MaterialTheme.typography.titleLarge)
@@ -399,8 +407,17 @@ private fun ChildDashboard(onLogout: () -> Unit) {
 
     val activeLinks = (0 until childLinks.length()).count { childLinks.optJSONObject(it)?.optString("status") == "active" }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("SDC CHILD GUARDIAN", color = AppBlue, style = MaterialTheme.typography.labelLarge)
-        Text("Your device, your sharing controls", style = MaterialTheme.typography.headlineMedium)
+        PremiumDashboardHeader(
+            role = "CHILD COMPANION",
+            headline = "Your device. Your choices.",
+            subtitle = "See your connection status, review permissions and decide what information you share.",
+            firstLabel = "Family connections",
+            firstValue = activeLinks.toString(),
+            secondLabel = "Device registered",
+            secondValue = if (deviceId.isBlank()) "No" else "Yes"
+        )
+        Text("DEVICE & PERMISSIONS", color = AppBlue, style = MaterialTheme.typography.labelLarge)
+        Text("Your sharing controls", style = MaterialTheme.typography.titleLarge)
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Family connection status", style = MaterialTheme.typography.titleLarge)
