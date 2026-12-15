@@ -312,6 +312,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             try {
                 childLinks = onIo { FamilyApi.links() }.optJSONArray("child_links") ?: JSONArray()
                 usageAccess = UsageAccess.hasAccess(context)
+                dailyAutoShare = Store.dailyScreenTimeSync
                 message = ""
             } catch (e: Exception) { message = e.message ?: "Could not refresh family status" }
         }
@@ -458,7 +459,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                     Text("Parent account · " + link.optString("parent_user_id").take(8))
                     Text("Status: " + link.optString("status"))
                     TextButton(onClick = {
-                        scope.launch { try { onIo { FamilyApi.revokeLink(id) }; refreshLinks(); message = "Family link ended." } catch (e: Exception) { message = e.message ?: "Could not end link" } }
+                        scope.launch { try { onIo { FamilyApi.revokeLink(id) }; DailyScreenTimeSync.disable(context); dailyAutoShare = false; refreshLinks(); message = "Family link ended. Automatic screen-time sharing stopped." } catch (e: Exception) { message = e.message ?: "Could not end link" } }
                     }) { Text("End this family link") }
                 }
             }
@@ -579,7 +580,10 @@ class DailyScreenTimeWorker(
             val hasActiveParent = (0 until links.length()).any {
                 links.optJSONObject(it)?.optString("status") == "active"
             }
-            if (!hasActiveParent) return Result.success()
+            if (!hasActiveParent) {
+                DailyScreenTimeSync.disable(applicationContext)
+                return Result.success()
+            }
 
             val minutes = UsageAccess.todayMinutes(applicationContext)
             val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
