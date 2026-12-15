@@ -291,8 +291,10 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(d.optString("name"), style = MaterialTheme.typography.titleMedium)
                         Text(d.optString("manufacturer") + " " + d.optString("model") + " · Android " + d.optString("os_version"))
-                        Text("Battery: " + if (d.isNull("battery_pct")) "Not reported" else d.optInt("battery_pct").toString() + "%")
-                        Text("Free storage: " + d.optLong("storage_free_mb") + " MB")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PremiumFeatureTile("Battery", if (d.isNull("battery_pct")) "Not reported" else d.optInt("battery_pct").toString() + "% · auto sync", "🔋", Modifier.weight(1f))
+                            PremiumFeatureTile("Storage", d.optLong("storage_free_mb").toString() + " MB free", "▣", Modifier.weight(1f))
+                        }
                         Text("Last update: " + d.optString("last_seen_at"))
                         Text("Connection: " + if (d.optBoolean("approved")) "Registered" else "Pending")
                     }
@@ -432,6 +434,15 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             secondLabel = "Device registered",
             secondValue = if (deviceId.isBlank()) "No" else "Yes"
         )
+        PremiumSectionHeader("QUICK OVERVIEW", "Device features", "Each feature has its own status card. Unavailable features are clearly marked.")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PremiumFeatureTile("Battery", "Automatic status sync", "🔋", Modifier.weight(1f))
+            PremiumFeatureTile("Location", "Not available in this build", "⌖", Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PremiumFeatureTile("Gallery", "Not available in this build", "▧", Modifier.weight(1f))
+            PremiumFeatureTile("Camera", "Not available in this build", "◎", Modifier.weight(1f))
+        }
         PremiumSectionHeader("YOUR SPACE", "Device & sharing controls", "Your device, your permissions and your decisions.")
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
