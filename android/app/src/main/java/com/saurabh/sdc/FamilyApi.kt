@@ -47,6 +47,7 @@ object FamilyApi {
     }
 
     private fun obj(method: String, path: String, body: JSONObject? = null) = JSONObject(call(method, path, body))
+    fun remoteConfig() = obj("GET", "/app-config")
     fun createInvite() = obj("POST", "/family/invites")
     fun acceptInvite(token: String) = obj("POST", "/family/accept", JSONObject().put("token", token))
     fun links() = obj("GET", "/family/links")
