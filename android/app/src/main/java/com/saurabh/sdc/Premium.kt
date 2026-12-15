@@ -25,9 +25,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -67,7 +64,7 @@ private val PremiumTypography=Typography(
 fun PremiumBrandMark() {
  Row(verticalAlignment=Alignment.CenterVertically) {
   Box(Modifier.size(54.dp).background(Brush.linearGradient(listOf(Premium.Blue,Premium.Violet)),CircleShape),contentAlignment=Alignment.Center) {
-   Icon(Icons.Default.Shield,contentDescription="SDC shield",tint=Color.White,modifier=Modifier.size(30.dp))
+   Text("S",fontSize=25.sp,fontWeight=FontWeight.Black,color=Color.White)
   }
   Spacer(Modifier.width(12.dp))
   Column {

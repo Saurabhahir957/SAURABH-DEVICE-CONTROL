@@ -150,7 +150,7 @@ private fun AuthPanel(title: String, onAuthenticated: () -> Unit) {
         }
         Text("Password must contain at least 10 characters, uppercase, lowercase and a number.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(androidx.compose.material.icons.Icons.Default.Lock, contentDescription = null, tint = Premium.Good)
+            Text("●", color = Premium.Good)
             Spacer(Modifier.width(8.dp))
             Text("Your account is protected by secure sign-in.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
         }
