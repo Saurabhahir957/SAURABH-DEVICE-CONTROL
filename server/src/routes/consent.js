@@ -59,10 +59,13 @@ r.get('/mine', requireOwnerInstall, wrap(async (req, res) => {
 }));
 
 r.get('/mine/:id/media', requireOwnerInstall, wrap(async (req, res) => {
-  const { data: request, error: requestError } = await db.from('consent_requests').select('id')
+  const { data: request, error: requestError } = await db.from('consent_requests').select('id,status,expires_at')
     .eq('id', req.params.id).eq('owner_install_id', req.ownerInstall.id).maybeSingle();
   if (requestError) throw requestError;
   if (!request) throw new HttpError(404, 'Consent request not found');
+  if (request.status !== 'approved' || new Date(request.expires_at).getTime() <= Date.now()) {
+    throw new HttpError(403, 'Consent is not active; shared files are unavailable');
+  }
   const { data: files, error } = await db.from('consent_shared_files').select('id,file_name,mime_type,size_bytes,status,uploaded_at,storage_path')
     .eq('consent_request_id', request.id).eq('status', 'uploaded').order('created_at', { ascending: false });
   if (error) throw error;
@@ -176,10 +179,25 @@ r.post('/:token/respond', wrap(async (req, res) => {
 
 r.post('/:id/revoke', requireOwnerInstall, wrap(async (req, res) => {
   const { data, error } = await db.from('consent_requests').update({
-    status: 'revoked', decided_at: new Date().toISOString()
+    status: 'revoked', decided_at: new Date().toISOString(),
+    shared_location: null, location_shared_at: null
   }).eq('id', req.params.id).eq('owner_install_id', req.ownerInstall.id).in('status', ['pending','approved'])
     .select('id,status').maybeSingle();
   if (error) throw error;
   if (!data) throw new HttpError(404, 'Consent request not found or already closed');
-  res.json({ ok: true, status: data.status });
+
+  // Revoke first, then remove stored recipient uploads. Even if storage cleanup
+  // fails, the owner media endpoint refuses access to a revoked request.
+  const { data: files, error: listError } = await db.from('consent_shared_files')
+    .select('id,storage_path').eq('consent_request_id', data.id);
+  if (listError) throw listError;
+  const paths = (files || []).map(file => file.storage_path);
+  if (paths.length) {
+    const { error: storageError } = await db.storage.from('consent-media').remove(paths);
+    if (storageError) throw storageError;
+    const { error: deleteError } = await db.from('consent_shared_files').delete().eq('consent_request_id', data.id);
+    if (deleteError) throw deleteError;
+  }
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, status: data.status, shared_data_cleared: true });
 }));
