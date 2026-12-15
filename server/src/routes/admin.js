@@ -38,7 +38,6 @@ r.get('/media/:id/url', wrap(async (req, res) => {
 r.get('/security-events', wrap(async (_req, res) => { const { data } = await db.from('security_events').select('*').order('created_at', { ascending: false }).limit(200); res.json(data); }));
 r.get('/audit-logs', wrap(async (_req, res) => { const { data } = await db.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(300); res.json(data); }));
 
-const { z } = await import('zod');
 const remoteConfigSchema = z.object({
   version: z.literal(1),
   brand: z.object({
