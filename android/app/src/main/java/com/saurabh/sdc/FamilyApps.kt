@@ -116,6 +116,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     fun loadLinks() {
         scope.launch {
@@ -234,7 +235,19 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         Text("Notifications (" + notifications.length() + ")", style = MaterialTheme.typography.titleLarge)
         for (i in 0 until notifications.length()) {
             val n = notifications.optJSONObject(i) ?: JSONObject()
-            Text(n.optString("title") + ": " + n.optString("body") + " · " + n.optString("created_at"))
+            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(n.optString("title"), style = MaterialTheme.typography.titleSmall)
+                    Text(n.optString("body"))
+                    Text(n.optString("created_at"), style = MaterialTheme.typography.bodySmall)
+                    if (n.isNull("read_at")) TextButton(onClick = {
+                        scope.launch {
+                            try { onIo { FamilyApi.markNotificationRead(n.optString("id")) }; loadLinks() }
+                            catch (e: Exception) { message = e.message ?: "Could not mark notification as read" }
+                        }
+                    }) { Text("Mark as read") } else Text("Read", color = AppBlue)
+                }
+            }
         }
         if (showSettings) {
             Card(colors = CardDefaults.cardColors(containerColor = AppPanel)) {
@@ -244,6 +257,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                     Button(onClick = {
                         scope.launch { try { val s = onIo { FamilyApi.security() }; message = "Security events loaded: " + s.optJSONArray("logins")?.length().orZero() } catch (e: Exception) { message = e.message ?: "Security details unavailable" } }
                     }) { Text("Load security history") }
+                    TextButton(onClick = { showDeleteDialog = true }) { Text("Delete account and data", color = MaterialTheme.colorScheme.error) }
                     TextButton(onClick = { onLogout() }) { Text("Sign out") }
                 }
             }
@@ -251,6 +265,18 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         TextButton(onClick = { showSettings = !showSettings }) { Text(if (showSettings) "Hide account settings" else "Account settings") }
         if (message.isNotBlank()) Text(message, color = AppBlue)
     }
+    if (showDeleteDialog) DeleteAccountDialog(
+        busy = busy,
+        onDismiss = { if (!busy) showDeleteDialog = false },
+        onConfirm = {
+            busy = true
+            scope.launch {
+                try { onIo { FamilyApi.deleteAccount() }; onLogout() }
+                catch (e: Exception) { message = e.message ?: "Account deletion failed" }
+                finally { busy = false; showDeleteDialog = false }
+            }
+        }
+    )
 }
 
 @Composable
@@ -263,6 +289,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var deviceId by remember { mutableStateOf(Store.deviceId ?: "") }
     var usageAccess by remember { mutableStateOf(UsageAccess.hasAccess(context)) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (!result.contents.isNullOrBlank()) {
             inviteCode = result.contents
@@ -287,8 +314,8 @@ private fun ChildDashboard(onLogout: () -> Unit) {
         Text("Your device, your sharing controls", style = MaterialTheme.typography.headlineMedium)
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Parent monitoring status", style = MaterialTheme.typography.titleLarge)
-                Text(if (activeLinks > 0) "Parent monitoring is active — $activeLinks family link(s) connected." else "Not connected — no parent account is linked.")
+                Text("Family connection status", style = MaterialTheme.typography.titleLarge)
+                Text(if (activeLinks > 0) "Family link active — $activeLinks parent account(s) connected. This does not mean live device monitoring is running." else "Not connected — no parent account is linked.")
                 Text("This status remains visible. You can review and end each family link below.")
             }
         }
@@ -402,9 +429,41 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             }
         }
         TextButton(onClick = { refreshLinks() }) { Text("Refresh family status") }
+        TextButton(onClick = { showDeleteDialog = true }) { Text("Delete account and data", color = MaterialTheme.colorScheme.error) }
         TextButton(onClick = onLogout) { Text("Sign out") }
         if (message.isNotBlank()) Text(message, color = AppBlue)
     }
+    if (showDeleteDialog) DeleteAccountDialog(
+        busy = busy,
+        onDismiss = { if (!busy) showDeleteDialog = false },
+        onConfirm = {
+            busy = true
+            scope.launch {
+                try { onIo { FamilyApi.deleteAccount() }; onLogout() }
+                catch (e: Exception) { message = e.message ?: "Account deletion failed" }
+                finally { busy = false; showDeleteDialog = false }
+            }
+        }
+    )
+}
+
+@Composable
+private fun DeleteAccountDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    var confirmation by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete SDC account?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("This permanently deletes this account and its associated SDC data. It cannot be undone.")
+                OutlinedTextField(value = confirmation, onValueChange = { confirmation = it }, label = { Text("Type DELETE to confirm") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = confirmation == "DELETE" && !busy, onClick = onConfirm) { Text(if (busy) "Deleting…" else "Delete permanently", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
