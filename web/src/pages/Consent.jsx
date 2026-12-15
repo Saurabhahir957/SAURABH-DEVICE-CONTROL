@@ -10,6 +10,7 @@ function detectDeviceContext() {
   const device_type = /ipad|tablet/.test(low) ? 'tablet' : /mobi|iphone|android/.test(low) ? 'mobile' : 'desktop';
   return { device_type, os, browser, language: (navigator.language || 'unknown').slice(0, 20) };
 }
+const ConsentSteps = ({ step }) => <ol className="consent-steps" aria-label="Consent progress">{['Review request', 'Your choice', 'Optional sharing'].map((label, i) => <li key={label} className={i + 1 < step ? 'done' : i + 1 === step ? 'on' : ''}><b>{i + 1 < step ? '✓' : i + 1}</b><span>{label}</span></li>)}</ol>;
 const LABELS = {
   location_once: ['One-time location', 'After approval, you must separately tap “Share my location once” and allow your browser to share one location fix. No continuous tracking.'],
   selected_media: ['Photos and files you choose', 'After approval, you may manually select a JPG, PNG, WebP or PDF file (up to 10 MB). No gallery scanning.'],
@@ -68,7 +69,7 @@ export default function ConsentPage() {
       } catch (e) { setLocationState(e.message); }
     }, e => setLocationState(e.code === 1 ? 'Location permission was denied. Nothing was shared.' : 'Could not get your location: ' + e.message), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
   };
-  if (done) return <main className="consent-wrap"><section className="consent-card"><div className="consent-mark">{done === 'approved' ? '✓' : '×'}</div><h1>{done === 'approved' ? 'Your choice was recorded' : 'Request declined'}</h1><p>{done === 'approved' ? 'Your selected choices were recorded. No camera or microphone has started, and no gallery has been scanned. Only a file you manually select can be shared.' : 'No permissions were granted. You can safely close this page.'}</p>
+  if (done) return <main className="consent-wrap"><section className="consent-card"><ConsentSteps step={3} /><div className="consent-mark">{done === 'approved' ? '✓' : '×'}</div><h1>{done === 'approved' ? 'Your choice was recorded' : 'Request declined'}</h1><p>{done === 'approved' ? 'Your selected choices were recorded. No camera or microphone has started, and no gallery has been scanned. Only a file you manually select can be shared.' : 'No permissions were granted. You can safely close this page.'}</p>
     {done === 'approved' && selected.includes('location_once') && <div className="consent-note"><strong>One-time location sharing</strong><p>Your location is not shared just because you approved. Tap below to request your browser's location permission and send one location fix to the requesting owner.</p><button className="consent-allow" onClick={shareLocation}>Share my location once</button>{locationState && <p aria-live="polite">{locationState}</p>}</div>}
     {done === 'approved' && selected.includes('selected_media') && <div className="consent-note"><strong>Share a file you choose</strong><p>Only a file you manually select will be uploaded. Supported: JPG, PNG, WebP or PDF, up to 10 MB. No gallery scanning.</p><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => { setChosenFile(e.target.files?.[0] || null); setUploadState(''); }}/>{chosenFile && <p>{chosenFile.name} · {(chosenFile.size / 1024 / 1024).toFixed(2)} MB</p>}<button className="consent-allow" disabled={!chosenFile} onClick={uploadSelectedFile}>Share selected file</button>{uploadState && <p aria-live="polite">{uploadState}</p>}</div>}
     {done === 'approved' && (selected.includes('camera_live') || selected.includes('microphone_live')) && <p className="consent-note">Live camera and microphone sessions are not implemented yet. No sensor was started.</p>}
@@ -76,7 +77,7 @@ export default function ConsentPage() {
   if (error && !request) return <main className="consent-wrap"><section className="consent-card"><h1>Consent link unavailable</h1><p>{error}</p></section></main>;
   if (!request) return <main className="consent-wrap"><section className="consent-card"><p>Loading consent request…</p></section></main>;
   return <main className="consent-wrap"><section className="consent-card">
-    <div className="consent-brand">SAURABH DEVICE CONTROL</div><h1>Review permission request</h1>
+    <div className="consent-brand">SAURABH DEVICE CONTROL</div><h1>Review permission request</h1><ConsentSteps step={1} />
     <p><strong>{request.owner_label}</strong> is requesting your choice for this purpose:</p>
     <p className="consent-note"><strong>Device detected:</strong> {deviceContext.device_type} · {deviceContext.os} · {deviceContext.browser}. If you approve and submit, these basic categories and your language are shared with the requester. No unique device ID is collected.</p>
     <blockquote>{request.purpose}</blockquote>
