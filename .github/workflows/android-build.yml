@@ -2,7 +2,7 @@ name: Android APK Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/transparent-guardian-child-dashboard]
     paths:
       - "android/**"
       - ".github/workflows/android-build.yml"
@@ -35,11 +35,11 @@ jobs:
         with:
           gradle-version: "8.7"
       - name: Build debug APK
-        run: gradle -p android --no-daemon assembleDebug -PsdcApiUrl=https://sdc-consent-api-live.onrender.com -PsdcWebUrl=https://sdc-consent-website.onrender.com
+        run: gradle -p android --no-daemon assembleParentDebug assembleChildDebug -PsdcApiUrl=https://sdc-consent-api-live.onrender.com -PsdcWebUrl=https://sdc-consent-website.onrender.com
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: sdc-companion-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: sdc-parent-and-child-debug
+          path: android/app/build/outputs/apk/*/debug/*.apk
           if-no-files-found: error
           retention-days: 7
