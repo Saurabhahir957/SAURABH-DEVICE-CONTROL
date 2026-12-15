@@ -36,11 +36,25 @@ r.post('/accept', wrap(async (req, res) => {
   const tokenHash = hash(token);
   const now = new Date().toISOString();
   const { data: invite, error: lookupError } = await db.from('family_invites')
-    .select('id,parent_user_id,expires_at,claimed_at')
+    .select('id,parent_user_id,expires_at,claimed_at,child_user_id')
     .eq('token_hash', tokenHash).maybeSingle();
   if (lookupError) throw lookupError;
-  if (!invite || invite.claimed_at || new Date(invite.expires_at).getTime() <= Date.now()) {
+  if (!invite) throw new HttpError(410, 'Family invitation is invalid, expired, or already used');
+  // If the first acceptance succeeded but the app lost the response, let the same
+  // child retry safely instead of reporting a used invitation.
+  if (invite.claimed_at) {
+    if (invite.child_user_id === req.user.id) {
+      const { data: priorLink, error: priorLinkError } = await db.from('family_links').select('id,status,accepted_at')
+        .eq('parent_user_id', invite.parent_user_id).eq('child_user_id', req.user.id).maybeSingle();
+      if (priorLinkError) throw priorLinkError;
+      if (priorLink?.status === 'active') {
+        return res.status(200).json({ id: priorLink.id, status: priorLink.status, accepted_at: priorLink.accepted_at });
+      }
+    }
     throw new HttpError(410, 'Family invitation is invalid, expired, or already used');
+  }
+  if (new Date(invite.expires_at).getTime() <= Date.now()) {
+    throw new HttpError(410, 'Family invitation has expired. Ask the parent to create a new one.');
   }
   if (invite.parent_user_id === req.user.id) throw new HttpError(400, 'Use a separate child account to accept this invitation');
 
@@ -65,7 +79,12 @@ r.post('/accept', wrap(async (req, res) => {
     const { data, error } = await db.from('family_links').insert({
       parent_user_id: claimed.parent_user_id, child_user_id: req.user.id, status: 'active'
     }).select().single();
-    if (error) throw error;
+    if (error) {
+      // Do not burn the one-time invite if link creation failed.
+      await db.from('family_invites').update({ claimed_at: null, child_user_id: null })
+        .eq('id', invite.id).eq('child_user_id', req.user.id);
+      throw error;
+    }
     link = data;
   }
   await notify(claimed.parent_user_id, 'Family link accepted', 'A child account accepted your SDC family invitation.');
