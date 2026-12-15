@@ -54,7 +54,7 @@ private fun OwnerSetupScreen() {
         Spacer(Modifier.height(36.dp))
         Text("SAURABH DEVICE CONTROL", style = MaterialTheme.typography.headlineSmall)
         Text("Secure owner setup", style = MaterialTheme.typography.titleLarge)
-        Text("This app is the owner console. It does not monitor another phone or request its device permissions. The recipient must review each temporary consent link.")
+        Text("This app is the owner console. This release only records consent decisions; it does not access or share another phone's location, files, camera or microphone. The recipient reviews each temporary link.")
         OutlinedTextField(value = label, onValueChange = { label = it.take(60) }, label = { Text("Owner phone label") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = setupCode, onValueChange = { setupCode = it }, label = { Text("One-time server setup code") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF6B78))
@@ -103,7 +103,7 @@ private fun OwnerDashboard() {
     ) {
         Text("SDC OWNER CONSOLE", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8FB9FF))
         Text("Consent requests", style = MaterialTheme.typography.headlineSmall)
-        Text("Create a temporary link. The other person decides what to share. Approval alone never starts a camera, microphone, location or file transfer.")
+        Text("Create a temporary consent link. The other person decides whether to approve. This release records the decision only; no device data is accessed or transferred.")
         Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("New consent link", style = MaterialTheme.typography.titleLarge)
