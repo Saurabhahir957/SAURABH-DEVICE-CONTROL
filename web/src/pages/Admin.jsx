@@ -1,4 +1,4 @@
-import React, { useState } from 'react'; import { Link, useParams } from 'react-router-dom'; import { api, ago, fmtBytes } from '../api.js'; import { useApi } from '../hooks.js'; import { Err, Badge, Card, Table } from '../ui.jsx'; import { Thumb } from './Portal.jsx';
+import React, { useEffect, useState } from 'react'; import { Link, useParams } from 'react-router-dom'; import { api, ago, fmtBytes } from '../api.js'; import { useApi } from '../hooks.js'; import { Err, Badge, Card, Table } from '../ui.jsx'; import { Thumb } from './Portal.jsx';
 export function Overview() {
   const { data: s, error } = useApi('/admin/stats', 10000); if (!s) return <Err e={error} />;
   const cards = [['Registered users', s.users], ['Registered devices', s.devices], ['Online now', s.online], ['Offline', s.offline], ['Active sessions', s.active_sessions], ['Pending approvals', s.pending_pairings], ['Authorized media', fmtBytes(s.media_bytes)]];
@@ -32,3 +32,68 @@ export function Sessions() {
 }
 export function SecurityCenter() { const { data, error } = useApi('/admin/security-events', 15000); return (<><h1>Security center</h1><Err e={error} /><Table rows={data} empty="No security events." cols={[['When', e => new Date(e.created_at).toLocaleString()], ['Event', e => e.type], ['Severity', e => e.severity], ['Details', e => JSON.stringify(e.metadata)]]} /></>); }
 export function Audit() { const { data, error } = useApi('/admin/audit-logs', 15000); return (<><h1>Activity logs</h1><Err e={error} /><Table rows={data} cols={[['When', a => new Date(a.created_at).toLocaleString()], ['Action', a => a.action], ['Details', a => JSON.stringify(a.metadata)], ['IP', a => a.ip || '—']]} /></>); }
+
+
+const REMOTE_DEFAULTS = {
+  version: 1,
+  brand: { name: 'SAURABH DEVICE CONTROL', tagline: 'Family safety, with clarity.' },
+  messages: { dashboardNotice: '', supportMessage: '' },
+  features: {
+    deviceStatus: true, batteryStatus: true, screenTimeSummaries: true,
+    locationSharing: false, safeZones: false, appUsageReports: false,
+    appRestrictions: false, webFiltering: false, activityAlerts: true,
+    selectedFileSharing: true, liveCamera: false, liveMicrophone: false,
+    screenMirroring: false
+  }
+};
+const REMOTE_FEATURES = [
+  ['deviceStatus','Device status'], ['batteryStatus','Battery status'],
+  ['screenTimeSummaries','Screen-time summaries'], ['locationSharing','Location sharing'],
+  ['safeZones','Safe zones'], ['appUsageReports','App usage reports'],
+  ['appRestrictions','App restrictions'], ['webFiltering','Web filtering'],
+  ['activityAlerts','Activity alerts'], ['selectedFileSharing','Child-selected file sharing']
+];
+export function RemoteConfig() {
+  const [config, setConfig] = useState(null), [error, setError] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api('/admin/app-config').then(r => {
+      if (!alive) return;
+      setConfig({ ...REMOTE_DEFAULTS, ...(r.config || {}),
+        brand: { ...REMOTE_DEFAULTS.brand, ...(r.config?.brand || {}) },
+        messages: { ...REMOTE_DEFAULTS.messages, ...(r.config?.messages || {}) },
+        features: { ...REMOTE_DEFAULTS.features, ...(r.config?.features || {}) }
+      });
+    }).catch(e => { if (alive) setError(e.message); });
+    return () => { alive = false; };
+  }, []);
+  const setPart = (part, key, value) => setConfig(old => ({ ...old, [part]: { ...old[part], [key]: value } }));
+  const save = async (ev) => {
+    ev.preventDefault(); setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await api('/admin/app-config', { method: 'PUT', body: config });
+      setConfig({ ...config, ...result.config }); setMessage('Cloud configuration saved. Supported app notices update on the next refresh.');
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+  if (!config) return <><h1>Cloud configuration</h1><Err e={error || 'Loading configuration…'} /></>;
+  return <><h1>Cloud configuration</h1>
+    <p className="muted">Manage supported branding, notices and feature availability remotely. These switches do not grant Android permissions or turn on features that are not implemented in the installed app.</p>
+    <Err e={error} />{message && <p className="ok" role="status">{message}</p>}
+    <form onSubmit={save}>
+      <Card title="Branding">
+        <label>App name<input maxLength={40} value={config.brand.name} onChange={e => setPart('brand','name',e.target.value)} required /></label>
+        <label>Tagline<input maxLength={100} value={config.brand.tagline} onChange={e => setPart('brand','tagline',e.target.value)} /></label>
+      </Card>
+      <Card title="Cloud messages">
+        <label>Dashboard notice<input maxLength={240} value={config.messages.dashboardNotice} onChange={e => setPart('messages','dashboardNotice',e.target.value)} placeholder="Optional notice shown in Parent and Child apps" /></label>
+        <label>Support message<input maxLength={240} value={config.messages.supportMessage} onChange={e => setPart('messages','supportMessage',e.target.value)} placeholder="Optional support information" /></label>
+      </Card>
+      <Card title="Feature availability">
+        <div className="grid2">{REMOTE_FEATURES.map(([key,label]) => <label className="consent-option" key={key}><input type="checkbox" checked={!!config.features[key]} onChange={e => setPart('features',key,e.target.checked)} /><span><strong>{label}</strong></span></label>)}</div>
+        <p className="small muted">Live camera, microphone and screen mirroring remain disabled in this release and cannot be enabled from cloud settings.</p>
+      </Card>
+      <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save cloud settings'}</button>
+    </form>
+  </>;
+}
