@@ -55,7 +55,7 @@ private fun OwnerSetupScreen() {
         Spacer(Modifier.height(36.dp))
         Text("SAURABH DEVICE CONTROL", style = MaterialTheme.typography.headlineSmall)
         Text("Secure owner setup", style = MaterialTheme.typography.titleLarge)
-        Text("This app is the owner console. This release only records consent decisions; it does not access or share another phone's location, files, camera or microphone. The recipient reviews each temporary link.")
+        Text("This app is the owner console. Recipients review temporary links and can explicitly share one location fix or manually selected files. Camera and microphone streaming are not available in this release.")
         OutlinedTextField(value = label, onValueChange = { label = it.take(60) }, label = { Text("Owner phone label") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = setupCode, onValueChange = { setupCode = it }, label = { Text("One-time server setup code") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF6B78))
@@ -104,7 +104,7 @@ private fun OwnerDashboard() {
     ) {
         Text("SDC OWNER CONSOLE", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8FB9FF))
         Text("Consent requests", style = MaterialTheme.typography.headlineSmall)
-        Text("Create a temporary consent link. The other person decides whether to approve. This release records the decision only; no device data is accessed or transferred.")
+        Text("Create a temporary consent link. The recipient decides what to approve and separately starts any sharing. Location is one-time; files must be manually selected. No hidden device access.")
         Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("New consent link", style = MaterialTheme.typography.titleLarge)
