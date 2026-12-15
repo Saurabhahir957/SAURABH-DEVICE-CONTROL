@@ -565,7 +565,7 @@ private object DailyScreenTimeSync {
  * Sends only a daily aggregate after the child explicitly enables the setting.
  * It does not collect app names, URLs, messages, or per-app activity.
  */
-private class DailyScreenTimeWorker(
+class DailyScreenTimeWorker(
     context: Context,
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
