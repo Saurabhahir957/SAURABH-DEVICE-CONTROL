@@ -18,7 +18,7 @@ test('remote configuration accepts supported presentation and feature settings',
 });
 
 test('remote configuration cannot enable camera, microphone or screen mirroring', () => {
-  for (const key of ['liveCamera', 'liveMicrophone', 'screenMirroring']) {
+  for (const key of ['locationSharing', 'safeZones', 'appUsageReports', 'appRestrictions', 'webFiltering', 'liveCamera', 'liveMicrophone', 'screenMirroring']) {
     const candidate = structuredClone(DEFAULT_APP_CONFIG);
     candidate.features[key] = true;
     assert.equal(remoteConfigSchema.safeParse(candidate).success, false);
