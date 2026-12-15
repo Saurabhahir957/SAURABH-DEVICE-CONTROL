@@ -18,6 +18,7 @@ object Store {
     var deviceId: String? get() = s("dev"); set(v) = put("dev", v)
     var jobId: String? get() = s("job"); set(v) = put("job", v)
     var reported: String? get() = s("rep"); set(v) = put("rep", v)
+    var dailyScreenTimeSync: Boolean get() = p.getBoolean("daily_screen_time_sync", false); set(v) { p.edit().putBoolean("daily_screen_time_sync", v).apply() }
     var uploaded: Set<String> get() = p.getStringSet("up", emptySet())!!; set(v) = p.edit().putStringSet("up", v).apply()
     fun clearAll() { p.edit().clear().apply() }
 }
