@@ -1,11 +1,26 @@
-import express from 'express'; import helmet from 'helmet'; import cors from 'cors'; import rateLimit from 'express-rate-limit';
-import { config } from './config.js'; import { errorHandler } from './middleware.js';
-import { r as auth } from './routes/auth.js'; import { r as devices } from './routes/devices.js'; import { r as media } from './routes/media.js';
-import { r as sessions } from './routes/sessions.js'; import { r as consent } from './routes/consent.js'; import { r as admin } from './routes/admin.js'; import { r as me } from './routes/me.js';
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import rateLimit from 'express-rate-limit';
+import { config } from './config.js';
+import { errorHandler } from './middleware.js';
+import { r as consent } from './routes/consent.js';
+
 export const app = express();
-app.set('trust proxy', 1); app.use(helmet()); app.use(cors({ origin: config.cors })); app.use(express.json({ limit: '100kb' }));
-app.use(rateLimit({ windowMs: 60_000, limit: 120 }));
-app.get('/health', (_q, s) => s.json({ ok: true }));
-app.use('/auth', rateLimit({ windowMs: 15 * 60_000, limit: 20 }), auth);
-app.use('/consent', rateLimit({ windowMs: 15 * 60_000, limit: 30 }), consent); app.use('/devices', devices); app.use('/media', media); app.use('/sessions', sessions); app.use('/admin', admin); app.use('/me', me);
-app.use((_q, s) => s.status(404).json({ error: 'Not found' })); app.use(errorHandler);
+app.set('trust proxy', 1);
+app.use(helmet());
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || config.cors.includes(origin)) return callback(null, true);
+    return callback(new Error('Origin not allowed by CORS'));
+  },
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  maxAge: 600
+}));
+app.use(express.json({ limit: '100kb' }));
+app.use(rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.get('/health', (_req, res) => res.json({ ok: true, service: 'sdc-consent-api' }));
+app.use('/consent', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false }), consent);
+app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
+app.use(errorHandler);
