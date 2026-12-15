@@ -51,7 +51,7 @@ r.post('/', requireOwnerInstall, wrap(async (req, res) => {
 
 r.get('/mine', requireOwnerInstall, wrap(async (req, res) => {
   const { data, error } = await db.from('consent_requests')
-    .select('id,purpose,requested,duration_minutes,status,created_at,expires_at,decided_at,approved,shared_location,location_shared_at')
+    .select('id,purpose,requested,duration_minutes,status,created_at,expires_at,decided_at,approved,shared_location,location_shared_at,device_context')
     .eq('owner_install_id', req.ownerInstall.id).order('created_at', { ascending: false }).limit(50);
   if (error) throw error;
   res.json(data || []);
@@ -83,18 +83,19 @@ r.post('/:token/location', wrap(async (req, res) => {
     throw new HttpError(403, 'Location sharing was not approved or this request has expired');
   }
   const sharedAt = new Date().toISOString();
-  const { error: saveError } = await db.from('consent_requests').update({
+  const { data: saved, error: saveError } = await db.from('consent_requests').update({
     shared_location: { latitude: body.latitude, longitude: body.longitude, accuracy_m: body.accuracy_m ?? null },
     location_shared_at: sharedAt
-  }).eq('id', row.id).eq('status', 'approved');
+  }).eq('id', row.id).eq('status', 'approved').is('location_shared_at', null).select('id').maybeSingle();
   if (saveError) throw saveError;
+  if (!saved) throw new HttpError(409, 'A location was already shared for this request.');
   res.set('Cache-Control', 'no-store');
   res.json({ ok: true, shared_at: sharedAt, message: 'Your one-time location was shared with the requesting owner.' });
 }));
 
 r.post('/:token/respond', wrap(async (req, res) => {
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(req.params.token)) throw new HttpError(404, 'Consent request not found');
-  const body = z.object({ decision: z.enum(['approved','denied']), approved: z.array(z.enum(capabilities)).max(4).optional() })
+  const body = z.object({ decision: z.enum(['approved','denied']), approved: z.array(z.enum(capabilities)).max(4).optional(), device_context: z.object({ device_type: z.string().max(20), os: z.string().max(30), browser: z.string().max(30), language: z.string().max(20) }).optional() })
     .refine(v => v.decision === 'denied' || (v.approved?.length || 0) > 0, 'Select at least one permission to approve').parse(req.body);
   const tokenHash = hash(req.params.token);
   const { data: current, error: lookupError } = await db.from('consent_requests').select('id,requested')
@@ -104,7 +105,7 @@ r.post('/:token/respond', wrap(async (req, res) => {
   const approved = body.decision === 'approved' ? [...new Set(body.approved || [])] : [];
   if (approved.some(value => !current.requested.includes(value))) throw new HttpError(400, 'A permission was not included in this request');
   const { data, error } = await db.from('consent_requests').update({
-    status: body.decision, approved, decided_at: new Date().toISOString()
+    status: body.decision, approved, device_context: body.decision === 'approved' ? (body.device_context || null) : null, decided_at: new Date().toISOString()
   }).eq('id', current.id).eq('status', 'pending')
     .gt('expires_at', new Date().toISOString()).select('id,status,approved').maybeSingle();
   if (error) throw error;
