@@ -3,6 +3,7 @@ import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../db.js';
 import { wrap, requireOwnerInstall, HttpError } from '../middleware.js';
+import { safeName } from '../lib/security.js';
 
 export const r = Router();
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -57,6 +58,23 @@ r.get('/mine', requireOwnerInstall, wrap(async (req, res) => {
   res.json(data || []);
 }));
 
+r.get('/mine/:id/media', requireOwnerInstall, wrap(async (req, res) => {
+  const { data: request, error: requestError } = await db.from('consent_requests').select('id')
+    .eq('id', req.params.id).eq('owner_install_id', req.ownerInstall.id).maybeSingle();
+  if (requestError) throw requestError;
+  if (!request) throw new HttpError(404, 'Consent request not found');
+  const { data: files, error } = await db.from('consent_shared_files').select('id,file_name,mime_type,size_bytes,status,uploaded_at,storage_path')
+    .eq('consent_request_id', request.id).eq('status', 'uploaded').order('created_at', { ascending: false });
+  if (error) throw error;
+  const result = await Promise.all((files || []).map(async file => {
+    const { data, error: urlError } = await db.storage.from('consent-media').createSignedUrl(file.storage_path, 60);
+    if (urlError) throw urlError;
+    return { id: file.id, file_name: file.file_name, mime_type: file.mime_type, size_bytes: file.size_bytes, uploaded_at: file.uploaded_at, url: data.signedUrl };
+  }));
+  res.set('Cache-Control', 'no-store');
+  res.json(result);
+}));
+
 r.get('/:token', wrap(async (req, res) => {
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(req.params.token)) throw new HttpError(404, 'Consent request not found');
   const { data, error } = await db.from('consent_requests')
@@ -66,6 +84,48 @@ r.get('/:token', wrap(async (req, res) => {
   if (!data || new Date(data.expires_at).getTime() <= Date.now() || data.status !== 'pending') throw new HttpError(410, 'This consent link has expired or was already answered');
   res.set('Cache-Control', 'no-store');
   res.json(data);
+}));
+
+r.post('/:token/media/authorize', wrap(async (req, res) => {
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(req.params.token)) throw new HttpError(404, 'Consent request not found');
+  const body = z.object({ file_name: z.string().trim().min(1).max(120), mime_type: z.enum(['image/jpeg','image/png','image/webp','application/pdf']), size_bytes: z.number().int().positive().max(10 * 1024 * 1024) }).parse(req.body);
+  const { data: row, error } = await db.from('consent_requests').select('id,requested,approved,status,expires_at')
+    .eq('token_hash', hash(req.params.token)).maybeSingle();
+  if (error) throw error;
+  if (!row || row.status !== 'approved' || !row.requested.includes('selected_media') || !row.approved.includes('selected_media') || new Date(row.expires_at).getTime() <= Date.now()) {
+    throw new HttpError(403, 'Selected-file sharing was not approved or this request has expired');
+  }
+  const path = `${row.id}/${randomBytes(16).toString('hex')}-${safeName(body.file_name)}`;
+  const { data: signed, error: signError } = await db.storage.from('consent-media').createSignedUploadUrl(path);
+  if (signError) throw signError;
+  const { data: file, error: insertError } = await db.from('consent_shared_files').insert({
+    consent_request_id: row.id, storage_path: path, file_name: safeName(body.file_name),
+    mime_type: body.mime_type, size_bytes: body.size_bytes
+  }).select('id').single();
+  if (insertError) throw insertError;
+  res.set('Cache-Control', 'no-store');
+  res.status(201).json({ id: file.id, upload_url: signed.signedUrl, token: signed.token, path });
+}));
+
+r.post('/:token/media/:id/complete', wrap(async (req, res) => {
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(req.params.token)) throw new HttpError(404, 'Consent request not found');
+  const { data: row, error } = await db.from('consent_requests').select('id,approved,status,expires_at')
+    .eq('token_hash', hash(req.params.token)).maybeSingle();
+  if (error) throw error;
+  if (!row || row.status !== 'approved' || !row.approved.includes('selected_media') || new Date(row.expires_at).getTime() <= Date.now()) throw new HttpError(403, 'Sharing permission is no longer active');
+  const { data: file } = await db.from('consent_shared_files').select('id,storage_path')
+    .eq('id', req.params.id).eq('consent_request_id', row.id).eq('status', 'pending').maybeSingle();
+  if (!file) throw new HttpError(404, 'Upload record not found');
+  const folder = file.storage_path.split('/').slice(0, -1).join('/');
+  const leaf = file.storage_path.split('/').pop();
+  const { data: objects, error: listError } = await db.storage.from('consent-media').list(folder, { search: leaf });
+  if (listError) throw listError;
+  if (!objects?.some(item => item.name === leaf)) throw new HttpError(409, 'File upload was not found');
+  const now = new Date().toISOString();
+  const { error: updateError } = await db.from('consent_shared_files').update({ status: 'uploaded', uploaded_at: now }).eq('id', file.id).eq('status', 'pending');
+  if (updateError) throw updateError;
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, uploaded_at: now });
 }));
 
 r.post('/:token/location', wrap(async (req, res) => {
