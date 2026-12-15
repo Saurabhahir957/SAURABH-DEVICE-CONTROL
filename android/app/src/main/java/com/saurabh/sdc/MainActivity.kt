@@ -165,6 +165,11 @@ private fun OwnerDashboard() {
                     Text(item.optString("purpose", "Consent request"), style = MaterialTheme.typography.titleMedium)
                     Text("Status: " + item.optString("status") + " · Expires: " + item.optString("expires_at"))
                     Text("Requested: " + item.optJSONArray("requested").let { a -> (0 until (a?.length() ?: 0)).joinToString { a!!.optString(it) } })
+                    item.optJSONObject("shared_location")?.let { loc ->
+                        Text("Location shared: " + item.optString("location_shared_at"))
+                        Text("Latitude: " + loc.optDouble("latitude") + " · Longitude: " + loc.optDouble("longitude"))
+                        Text("Accuracy: " + loc.opt("accuracy_m").toString() + " m")
+                    }
                     if (item.optString("status") == "pending" || item.optString("status") == "approved") {
                         TextButton(onClick = {
                             scope.launch {
