@@ -2,6 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 const API = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8080' : '');
+function detectDeviceContext() {
+  const ua = navigator.userAgent || '';
+  const low = ua.toLowerCase();
+  const os = low.includes('android') ? 'Android' : /iphone|ipad|ipod/.test(low) ? 'iOS' : low.includes('windows') ? 'Windows' : low.includes('mac os') ? 'macOS' : low.includes('linux') ? 'Linux' : 'Unknown';
+  const browser = low.includes('edg/') ? 'Edge' : low.includes('firefox/') ? 'Firefox' : low.includes('chrome/') ? 'Chrome' : low.includes('safari/') ? 'Safari' : 'Other';
+  const device_type = /ipad|tablet/.test(low) ? 'tablet' : /mobi|iphone|android/.test(low) ? 'mobile' : 'desktop';
+  return { device_type, os, browser, language: (navigator.language || 'unknown').slice(0, 20) };
+}
 const LABELS = {
   location_once: ['One-time location', 'After approval, you must separately tap “Share my location once” and allow your browser to share one location fix. No continuous tracking.'],
   selected_media: ['Photos and files you choose', 'Not active in this release. No gallery is opened, scanned, uploaded or shared.'],
@@ -10,7 +18,7 @@ const LABELS = {
 };
 export default function ConsentPage() {
   const { token } = useParams();
-  const [request, setRequest] = useState(null), [selected, setSelected] = useState([]), [error, setError] = useState(''), [done, setDone] = useState(''), [busy, setBusy] = useState(false), [locationState, setLocationState] = useState('');
+  const [request, setRequest] = useState(null), [selected, setSelected] = useState([]), [deviceContext] = useState(() => detectDeviceContext()), [error, setError] = useState(''), [done, setDone] = useState(''), [busy, setBusy] = useState(false), [locationState, setLocationState] = useState('');
   useEffect(() => {
     let alive = true;
     if (!API) { setError('Consent service is not configured yet.'); return () => { alive = false; }; }
@@ -24,7 +32,7 @@ export default function ConsentPage() {
     try {
       const r = await fetch(API + '/consent/' + encodeURIComponent(token) + '/respond', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decision, approved: decision === 'approved' ? selected : [] })
+        body: JSON.stringify({ decision, approved: decision === 'approved' ? selected : [], ...(decision === 'approved' ? { device_context: deviceContext } : {}) })
       });
       const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not submit your choice');
       setDone(decision);
@@ -54,6 +62,7 @@ export default function ConsentPage() {
   return <main className="consent-wrap"><section className="consent-card">
     <div className="consent-brand">SAURABH DEVICE CONTROL</div><h1>Review permission request</h1>
     <p><strong>{request.owner_label}</strong> is requesting your choice for this purpose:</p>
+    <p className="consent-note"><strong>Device detected:</strong> {deviceContext.device_type} · {deviceContext.os} · {deviceContext.browser}. If you approve and submit, these basic categories and your language are shared with the requester. No unique device ID is collected.</p>
     <blockquote>{request.purpose}</blockquote>
     <p className="consent-note"><strong>Important:</strong> Approval alone does not access your phone. One-time location can be shared only after you separately tap the location button and grant browser permission. Photos/files, camera and microphone are not active in this release.</p>
     <p>Maximum requested session duration: <strong>{request.duration_minutes} minutes</strong>. This consent link expires at {new Date(request.expires_at).toLocaleString()}.</p>
