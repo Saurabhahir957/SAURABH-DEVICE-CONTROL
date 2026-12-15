@@ -60,6 +60,11 @@ object FamilyApi {
     fun submitScreenTime(deviceId: String, date: String, minutes: Int) {
         call("POST", "/family/screen-time", JSONObject().put("device_id", deviceId).put("report_date", date).put("total_minutes", minutes))
     }
+    fun screenTimeConsent(deviceId: String) = obj("GET", "/family/screen-time-consent?device_id=$deviceId")
+    fun setScreenTimeConsent(deviceId: String, allowed: Boolean) = obj(
+        "POST", "/family/screen-time-consent",
+        JSONObject().put("device_id", deviceId).put("status", if (allowed) "granted" else "denied")
+    )
     fun notifications() = JSONArray(call("GET", "/me/notifications"))
     fun markNotificationRead(id: String) { call("POST", "/me/notifications/$id/read") }
     fun profile() = obj("GET", "/me")
