@@ -44,7 +44,7 @@ export function MyMedia() {
   const { data, error, reload } = useApi('/media'); const [e, setE] = useState(''), [deletingId, setDeletingId] = useState('');
   return (<><h1>My synced media</h1><p className="muted">Only files you chose to sync appear here. Deleting removes the uploaded copy; the original stays on your device.</p><Err e={error || e} />
     <Table rows={data} empty="No synced media." cols={[['Preview', m => <Thumb m={m} />], ['File', m => m.file_name], ['Size', m => fmtBytes(m.size_bytes)], ['Status', m => m.status], ['Uploaded', m => ago(m.uploaded_at)],
-      ['', m => <button className="btn ghost" onClick={async () => { if (confirm('Delete uploaded copy?')) { try { await api('/media/' + m.id, { method: 'DELETE' }); reload(); } catch (x) { setE(x.message); } } }}>Delete</button>]]} /></>);
+      ['', m => <button className="btn ghost" disabled={!!deletingId} onClick={async () => { if (confirm('Delete uploaded copy?')) { setDeletingId(m.id); try { await api('/media/' + m.id, { method: 'DELETE' }); await reload(); } catch (x) { setE(x.message); } finally { setDeletingId(''); } } }}>{deletingId === m.id ? 'Deleting…' : 'Delete'}</button>]]} /></>);
 }
 export function BrowserPerms() {
   const [st, setSt] = useState({}), [stream, setStream] = useState(null), [e, setE] = useState(''), [info, setInfo] = useState({}), v = useRef();
@@ -62,7 +62,7 @@ export function BrowserPerms() {
 }
 export function Notifications() {
   const { data, error, reload } = useApi('/me/notifications', 15000); const [busyId, setBusyId] = useState(''), [e, setE] = useState('');
-  return (<><h1>Notifications</h1><Err e={error || e} /><Table rows={data} empty="No notifications." cols={[['When', n => ago(n.created_at)], ['Message', n => <><b>{n.title}</b><br />{n.body}</>], ['', n => !n.read_at && <button className="btn ghost" onClick={async () => { await api(`/me/notifications/${n.id}/read`, { method: 'POST' }); reload(); }}>Mark read</button>]]} /></>);
+  return (<><h1>Notifications</h1><Err e={error || e} /><Table rows={data} empty="No notifications." cols={[['When', n => ago(n.created_at)], ['Message', n => <><b>{n.title}</b><br />{n.body}</>], ['', n => !n.read_at && <button className="btn ghost" disabled={!!busyId} onClick={async () => { setBusyId(n.id); setE(''); try { await api('/me/notifications/' + n.id + '/read', { method: 'POST' }); await reload(); } catch (x) { setE(x.message); } finally { setBusyId(''); } }}>{busyId === n.id ? 'Saving…' : 'Mark read'}</button>]]} /></>);
 }
 export function SecurityPage() {
   const { data, error } = useApi('/me/security', 30000); const { data: devs } = useApi('/devices', 30000);
@@ -74,7 +74,7 @@ export function SecurityPage() {
 export function Account() {
   const { me, loadMe, logout } = useMe(); const [n, setN] = useState(me.display_name || ''), [c, setC] = useState(''), [e, setE] = useState(''), [m, setM] = useState(''), [busy, setBusy] = useState(false);
   return (<><h1>Account</h1><Err e={e} />{m && <p className="ok">{m}</p>}
-    <Card title="Profile"><p>{me.email} · {me.email_verified ? 'Email verified' : 'Email not verified'}</p><form className="inline" onSubmit={async (ev) => { ev.preventDefault(); try { await api('/me', { method: 'PATCH', body: { display_name: n } }); await loadMe(); setM('Profile saved.'); } catch (x) { setE(x.message); } }}><input value={n} required maxLength={60} placeholder="Display name" onChange={x => setN(x.target.value)} /><button className="btn">Save changes</button></form></Card>
+    <Card title="Profile"><p>{me.email} · {me.email_verified ? 'Email verified' : 'Email not verified'}</p><form className="inline" onSubmit={async (ev) => { ev.preventDefault(); if (busy) return; setBusy(true); setE(''); try { await api('/me', { method: 'PATCH', body: { display_name: n } }); await loadMe(); setM('Profile saved.'); } catch (x) { setE(x.message); } finally { setBusy(false); } }}><input value={n} required maxLength={60} placeholder="Display name" onChange={x => setN(x.target.value)} /><button className="btn" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></form></Card>
     <Card title="Delete account"><p className="small muted">Deletes your account, devices, logs and uploaded media permanently.</p><form className="inline" onSubmit={async (ev) => { ev.preventDefault(); try { await api('/me', { method: 'DELETE', body: { confirm: c } }); tokens.clear(); logout(); } catch (x) { setE(x.message); } }}><input placeholder="Type DELETE" value={c} onChange={x => setC(x.target.value)} /><button className="btn danger" disabled={c !== 'DELETE'}>Delete account</button></form></Card></>);
 }
 
