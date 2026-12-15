@@ -3,10 +3,10 @@ import { useParams } from 'react-router-dom';
 
 const API = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8080' : '');
 const LABELS = {
-  location_once: ['One-time location', 'Shares your current approximate location only after you separately press Share location and approve the browser prompt.'],
-  selected_media: ['Files you select', 'Opens the browser file picker. Only files you choose and confirm can be shared; no gallery scanning.'],
-  camera_live: ['Live camera session', 'Camera can start only after a separate Start button and browser permission. It remains visible and can be stopped at any time. No background camera.'],
-  microphone_live: ['Live microphone session', 'Microphone can start only after a separate Start button and browser permission. No background recording.']
+  location_once: ['One-time location', 'Not enabled in this release. Your choice is recorded only; this page does not access or send location.'],
+  selected_media: ['Files you select', 'Not enabled in this release. No files are opened, scanned, uploaded or shared.'],
+  camera_live: ['Live camera session', 'Not enabled in this release. No camera is started or accessed.'],
+  microphone_live: ['Live microphone session', 'Not enabled in this release. No microphone is started or accessed.']
 };
 export default function ConsentPage() {
   const { token } = useParams();
@@ -35,7 +35,8 @@ export default function ConsentPage() {
   if (!request) return <main className="consent-wrap"><section className="consent-card"><p>Loading consent request…</p></section></main>;
   return <main className="consent-wrap"><section className="consent-card">
     <div className="consent-brand">SAURABH DEVICE CONTROL</div><h1>Review permission request</h1>
-    <p><strong>{request.owner_label}</strong> is requesting limited access for this purpose:</p>
+    <p><strong>{request.owner_label}</strong> is requesting consent for this purpose:</p>
+    <p className="consent-note">Important: this release only records your choice. It does not access or share location, files, camera or microphone, even if you approve an option.</p>
     <blockquote>{request.purpose}</blockquote>
     <p>Maximum approved session duration: <strong>{request.duration_minutes} minutes</strong>. This link expires at {new Date(request.expires_at).toLocaleString()}.</p>
     <h2>Choose exactly what you agree to</h2>
@@ -43,7 +44,7 @@ export default function ConsentPage() {
       <input type="checkbox" checked={selected.includes(key)} onChange={e => setSelected(old => e.target.checked ? [...old,key] : old.filter(x => x !== key))}/>
       <span><strong>{LABELS[key]?.[0] || key}</strong><small>{LABELS[key]?.[1] || ''}</small></span>
     </label>)}</div>
-    <p className="consent-note">You can decline. Approval does not bypass browser or operating-system permission prompts, does not allow background access, and does not start camera, microphone, location or file sharing automatically. You may stop or revoke access at any time.</p>
+    <p className="consent-note">You can decline. This release does not perform any device access or data sharing. You can decline. Your choice is recorded for the owner to review.</p>
     {error && <p className="consent-error">{error}</p>}
     <div className="consent-actions"><button className="consent-deny" disabled={busy} onClick={() => respond('denied')}>Decline all</button><button className="consent-allow" disabled={busy || selected.length === 0} onClick={() => respond('approved')}>{busy ? 'Submitting…' : 'Approve selected'}</button></div>
     <small className="consent-foot">No account or app installation is required to respond.</small>
