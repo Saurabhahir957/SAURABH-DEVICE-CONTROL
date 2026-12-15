@@ -6,6 +6,23 @@ android {
         buildConfigField("String", "API_URL", "\"${(project.findProperty("sdcApiUrl") as String? ?: "https://sdc-consent-api-live.onrender.com").trimEnd('/')}\"")
         buildConfigField("String", "WEB_URL", "\"${(project.findProperty("sdcWebUrl") as String? ?: "https://sdc-consent-website.onrender.com").trimEnd('/')}\"")
     }
+    flavorDimensions += "role"
+    productFlavors {
+        create("parent") {
+            dimension = "role"
+            applicationIdSuffix = ".parent"
+            versionNameSuffix = "-parent"
+            buildConfigField("String", "APP_ROLE", "\"parent\"")
+            resValue("string", "app_name", "SDC Parent")
+        }
+        create("child") {
+            dimension = "role"
+            applicationIdSuffix = ".child"
+            versionNameSuffix = "-child"
+            buildConfigField("String", "APP_ROLE", "\"child\"")
+            resValue("string", "app_name", "SDC Child Guardian")
+        }
+    }
     buildFeatures { compose = true; buildConfig = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -21,6 +38,8 @@ dependencies {
     implementation("androidx.camera:camera-core:1.3.4"); implementation("androidx.camera:camera-camera2:1.3.4")
     implementation("androidx.camera:camera-lifecycle:1.3.4"); implementation("androidx.camera:camera-view:1.3.4")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

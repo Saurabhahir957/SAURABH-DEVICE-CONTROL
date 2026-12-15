@@ -1,0 +1,73 @@
+package com.saurabh.sdc
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+object FamilyApi {
+    private val client = OkHttpClient.Builder().callTimeout(45, TimeUnit.SECONDS).build()
+    private val jsonType = "application/json".toMediaType()
+
+    private fun raw(method: String, path: String, body: JSONObject? = null, token: String? = Store.access): Pair<Int, String> {
+        val builder = Request.Builder().url(BuildConfig.API_URL + path)
+        if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
+        builder.method(method, if (method == "GET") null else (body?.toString() ?: "{}").toRequestBody(jsonType))
+        client.newCall(builder.build()).execute().use { response ->
+            return response.code to (response.body?.string() ?: "")
+        }
+    }
+
+    private fun refresh(): Boolean {
+        val refreshToken = Store.refresh ?: return false
+        return try {
+            val (code, body) = raw("POST", "/auth/refresh", JSONObject().put("refresh_token", refreshToken), null)
+            if (code !in 200..299) return false
+            val result = JSONObject(body)
+            Store.access = result.getString("access_token")
+            Store.refresh = result.getString("refresh_token")
+            true
+        } catch (_: Exception) { false }
+    }
+
+    private fun call(method: String, path: String, body: JSONObject? = null): String {
+        var (code, response) = raw(method, path, body)
+        if (code == 401 && refresh()) {
+            val retry = raw(method, path, body)
+            code = retry.first; response = retry.second
+        }
+        if (code !in 200..299) {
+            val message = runCatching { JSONObject(response).optString("error") }.getOrDefault("")
+            throw Api.ApiError(code, message.ifBlank { "Request failed ($code)" })
+        }
+        return response
+    }
+
+    private fun obj(method: String, path: String, body: JSONObject? = null) = JSONObject(call(method, path, body))
+    fun createInvite() = obj("POST", "/family/invites")
+    fun acceptInvite(token: String) = obj("POST", "/family/accept", JSONObject().put("token", token))
+    fun links() = obj("GET", "/family/links")
+    fun revokeLink(id: String) { call("POST", "/family/links/$id/revoke") }
+    fun devices(linkId: String) = obj("GET", "/family/links/$linkId/devices")
+    fun screenTime(linkId: String) = JSONArray(call("GET", "/family/links/$linkId/screen-time"))
+    fun checkins(linkId: String) = JSONArray(call("GET", "/family/links/$linkId/check-ins"))
+    fun sendCheckin(message: String = "I am okay") = obj("POST", "/family/check-in", JSONObject().put("message", message))
+    fun registerDevice(name: String, info: JSONObject) = obj("POST", "/child-devices/register", JSONObject(info.toString()).put("name", name))
+    fun heartbeat(deviceId: String, info: JSONObject) { call("POST", "/devices/$deviceId/heartbeat", info) }
+    fun submitScreenTime(deviceId: String, date: String, minutes: Int) {
+        call("POST", "/family/screen-time", JSONObject().put("device_id", deviceId).put("report_date", date).put("total_minutes", minutes))
+    }
+    fun notifications() = JSONArray(call("GET", "/me/notifications"))
+    fun markNotificationRead(id: String) { call("POST", "/me/notifications/$id/read") }
+    fun profile() = obj("GET", "/me")
+    fun security() = obj("GET", "/me/security")
+    fun deleteAccount() { call("DELETE", "/me", JSONObject().put("confirm", "DELETE")) }
+    fun logout() {
+        Store.access = null; Store.refresh = null; Store.ownerToken = null
+        Store.deviceId = null; Store.reported = null
+        Ui.authed = false; Ui.deviceId = null
+    }
+}

@@ -1,0 +1,599 @@
+package com.saurabh.sdc
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.provider.Settings
+import android.app.AppOpsManager
+import android.content.pm.PackageManager
+import android.os.Process
+import android.os.Build
+import android.app.usage.UsageStatsManager
+import android.icu.util.Calendar
+import androidx.compose.foundation.Image
+import androidx.activity.compose.rememberLauncherForActivityResult
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.util.concurrent.TimeUnit
+import org.json.JSONArray
+import org.json.JSONObject
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.MultiFormatWriter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val AppBg = androidx.compose.ui.graphics.Color(0xFF07101F)
+private val AppPanel = androidx.compose.ui.graphics.Color(0xFF111E32)
+private val AppBlue = androidx.compose.ui.graphics.Color(0xFF79AFFF)
+
+private suspend fun <T> onIo(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+
+@Composable
+fun ParentFamilyApp() {
+    var authenticated by remember { mutableStateOf(!Store.access.isNullOrBlank()) }
+    if (!authenticated) AuthPanel("SDC Parent", onAuthenticated = { authenticated = true })
+    else ParentDashboard(onLogout = { FamilyApi.logout(); authenticated = false })
+}
+
+@Composable
+fun ChildFamilyApp() {
+    val context = LocalContext.current
+    var authenticated by remember { mutableStateOf(!Store.access.isNullOrBlank()) }
+    if (!authenticated) AuthPanel("SDC Child Guardian", onAuthenticated = { authenticated = true })
+    else ChildDashboard(onLogout = { DailyScreenTimeSync.disable(context); FamilyApi.logout(); authenticated = false })
+}
+
+@Composable
+private fun AuthPanel(title: String, onAuthenticated: () -> Unit) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var registering by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Spacer(Modifier.height(48.dp))
+        Text("SAURABH DEVICE CONTROL", style = MaterialTheme.typography.labelLarge, color = AppBlue)
+        Text(title, style = MaterialTheme.typography.headlineMedium)
+        Text("Use a separate account for each family member. Never share one account between the parent and child apps.")
+        OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(password, { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (message.isNotBlank()) Text(message, color = AppBlue)
+        Button(
+            enabled = !busy && email.contains("@") && password.length >= 10,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                busy = true; message = ""
+                scope.launch {
+                    try {
+                        if (registering) {
+                            message = onIo { Api.register(email.trim(), password) }
+                            registering = false
+                        } else {
+                            onIo { Api.login(email.trim(), password) }
+                            onAuthenticated()
+                        }
+                    } catch (e: Exception) { message = e.message ?: "Authentication failed" }
+                    finally { busy = false }
+                }
+            }
+        ) { Text(if (busy) "Please wait…" else if (registering) "Create account" else "Sign in") }
+        TextButton(onClick = { registering = !registering; message = "" }) {
+            Text(if (registering) "Already registered? Sign in" else "New family account? Create one")
+        }
+        Text("Password must contain at least 10 characters, uppercase, lowercase and a number.")
+    }
+}
+
+@Composable
+private fun ParentDashboard(onLogout: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var invite by remember { mutableStateOf<JSONObject?>(null) }
+    var links by remember { mutableStateOf(JSONArray()) }
+    var selectedLink by remember { mutableStateOf("") }
+    var devices by remember { mutableStateOf(JSONArray()) }
+    var permissions by remember { mutableStateOf(JSONArray()) }
+    var reports by remember { mutableStateOf(JSONArray()) }
+    var checkins by remember { mutableStateOf(JSONArray()) }
+    var notifications by remember { mutableStateOf(JSONArray()) }
+    var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    fun loadLinks() {
+        scope.launch {
+            try {
+                val result = onIo { FamilyApi.links() }
+                links = result.optJSONArray("parent_links") ?: JSONArray()
+                notifications = onIo { FamilyApi.notifications() }
+            } catch (e: Exception) { message = e.message ?: "Could not load family dashboard" }
+        }
+    }
+    fun loadChild(id: String) {
+        selectedLink = id
+        scope.launch {
+            try {
+                val result = onIo { FamilyApi.devices(id) }
+                devices = result.optJSONArray("devices") ?: JSONArray()
+                permissions = result.optJSONArray("permissions") ?: JSONArray()
+                reports = onIo { FamilyApi.screenTime(id) }
+                checkins = onIo { FamilyApi.checkins(id) }
+                message = ""
+            } catch (e: Exception) { message = e.message ?: "Could not load child details" }
+        }
+    }
+    LaunchedEffect(Unit) { loadLinks() }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("SDC PARENT", color = AppBlue, style = MaterialTheme.typography.labelLarge)
+        Text("Family dashboard", style = MaterialTheme.typography.headlineMedium)
+        Text("Family links are created by you and activated only after the child signs in with their own account and accepts the invitation.")
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Link a child account", style = MaterialTheme.typography.titleLarge)
+                Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                    busy = true; message = ""
+                    scope.launch {
+                        try { invite = onIo { FamilyApi.createInvite() }; message = "Invitation created. It expires in 10 minutes." }
+                        catch (e: Exception) { message = e.message ?: "Could not create invitation" }
+                        finally { busy = false }
+                    }
+                }) { Text(if (busy) "Creating…" else "Create QR invitation") }
+                invite?.let { data ->
+                    val token = data.optString("token")
+                    val qr = remember(token) { makeQr(token) }
+                    qr?.let { Image(it.asImageBitmap(), "One-time family invitation QR", Modifier.size(190.dp).align(Alignment.CenterHorizontally)) }
+                    Text("One-time code: $token", style = MaterialTheme.typography.bodySmall)
+                    Text("Expires: " + data.optString("expires_at"), style = MaterialTheme.typography.bodySmall)
+                    Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                        val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "SDC family invitation code: $token") }
+                        context.startActivity(Intent.createChooser(share, "Share family invitation"))
+                    }) { Text("Share invitation code") }
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Linked children", style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = { loadLinks() }) { Text("Refresh") }
+        }
+        if (links.length() == 0) Text("No child account linked yet.")
+        for (i in 0 until links.length()) {
+            val link = links.optJSONObject(i) ?: JSONObject()
+            val id = link.optString("id")
+            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Child account · " + link.optString("child_user_id").take(8), style = MaterialTheme.typography.titleMedium)
+                    Text("Status: " + link.optString("status") + " · Linked: " + link.optString("accepted_at"))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { loadChild(id) }) { Text("Open dashboard") }
+                        TextButton(onClick = {
+                            scope.launch {
+                                try { onIo { FamilyApi.revokeLink(id) }; loadLinks(); if (selectedLink == id) selectedLink = ""; message = "Family link ended." }
+                                catch (e: Exception) { message = e.message ?: "Could not unlink" }
+                            }
+                        }) { Text("Unlink") }
+                    }
+                }
+            }
+        }
+
+        if (selectedLink.isNotBlank()) {
+            Text("Child device details", style = MaterialTheme.typography.titleLarge)
+            if (devices.length() == 0) Text("No device registered on this child account.")
+            for (i in 0 until devices.length()) {
+                val d = devices.optJSONObject(i) ?: JSONObject()
+                Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(d.optString("name"), style = MaterialTheme.typography.titleMedium)
+                        Text(d.optString("manufacturer") + " " + d.optString("model") + " · Android " + d.optString("os_version"))
+                        Text("Battery: " + if (d.isNull("battery_pct")) "Not reported" else d.optInt("battery_pct").toString() + "%")
+                        Text("Free storage: " + d.optLong("storage_free_mb") + " MB")
+                        Text("Last update: " + d.optString("last_seen_at"))
+                        Text("Connection: " + if (d.optBoolean("approved")) "Registered" else "Pending")
+                    }
+                }
+            }
+            Text("Permission status", style = MaterialTheme.typography.titleMedium)
+            for (i in 0 until permissions.length()) {
+                val p = permissions.optJSONObject(i) ?: JSONObject()
+                Text(p.optString("permission") + ": " + p.optString("status") + " · " + p.optString("updated_at"))
+            }
+            Text("Daily screen-time totals", style = MaterialTheme.typography.titleMedium)
+            if (reports.length() == 0) Text("No screen-time report yet. Child must enable Usage Access and choose to sync a daily total.")
+            for (i in 0 until reports.length()) {
+                val item = reports.optJSONObject(i) ?: JSONObject()
+                Text(item.optString("report_date") + " · " + item.optInt("total_minutes") + " minutes")
+            }
+            Text("Child check-ins", style = MaterialTheme.typography.titleMedium)
+            if (checkins.length() == 0) Text("No check-ins yet.")
+            for (i in 0 until checkins.length()) {
+                val item = checkins.optJSONObject(i) ?: JSONObject()
+                Text(item.optString("message") + " · " + item.optString("created_at"))
+            }
+            TextButton(onClick = { loadChild(selectedLink) }) { Text("Refresh child details") }
+        }
+
+        Text("Notifications (" + notifications.length() + ")", style = MaterialTheme.typography.titleLarge)
+        for (i in 0 until notifications.length()) {
+            val n = notifications.optJSONObject(i) ?: JSONObject()
+            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(n.optString("title"), style = MaterialTheme.typography.titleSmall)
+                    Text(n.optString("body"))
+                    Text(n.optString("created_at"), style = MaterialTheme.typography.bodySmall)
+                    if (n.isNull("read_at")) TextButton(onClick = {
+                        scope.launch {
+                            try { onIo { FamilyApi.markNotificationRead(n.optString("id")) }; loadLinks() }
+                            catch (e: Exception) { message = e.message ?: "Could not mark notification as read" }
+                        }
+                    }) { Text("Mark as read") } else Text("Read", color = AppBlue)
+                }
+            }
+        }
+        if (showSettings) {
+            Card(colors = CardDefaults.cardColors(containerColor = AppPanel)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Account and security", style = MaterialTheme.typography.titleMedium)
+                    Text("Account settings and security history")
+                    Button(onClick = {
+                        scope.launch { try { val s = onIo { FamilyApi.security() }; message = "Security events loaded: " + s.optJSONArray("logins")?.length().orZero() } catch (e: Exception) { message = e.message ?: "Security details unavailable" } }
+                    }) { Text("Load security history") }
+                    TextButton(onClick = { showDeleteDialog = true }) { Text("Delete account and data", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { onLogout() }) { Text("Sign out") }
+                }
+            }
+        }
+        TextButton(onClick = { showSettings = !showSettings }) { Text(if (showSettings) "Hide account settings" else "Account settings") }
+        if (message.isNotBlank()) Text(message, color = AppBlue)
+    }
+    if (showDeleteDialog) DeleteAccountDialog(
+        busy = busy,
+        onDismiss = { if (!busy) showDeleteDialog = false },
+        onConfirm = {
+            busy = true
+            scope.launch {
+                try { onIo { FamilyApi.deleteAccount() }; onLogout() }
+                catch (e: Exception) { message = e.message ?: "Account deletion failed" }
+                finally { busy = false; showDeleteDialog = false }
+            }
+        }
+    )
+}
+
+@Composable
+private fun ChildDashboard(onLogout: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var inviteCode by remember { mutableStateOf("") }
+    var childLinks by remember { mutableStateOf(JSONArray()) }
+    var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var deviceId by remember { mutableStateOf(Store.deviceId ?: "") }
+    var usageAccess by remember { mutableStateOf(UsageAccess.hasAccess(context)) }
+    var dailyAutoShare by remember { mutableStateOf(Store.dailyScreenTimeSync) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        if (!result.contents.isNullOrBlank()) {
+            inviteCode = result.contents
+            message = "Invitation QR scanned. Review the invitation before accepting."
+        }
+    }
+
+    fun refreshLinks() {
+        scope.launch {
+            try {
+                childLinks = onIo { FamilyApi.links() }.optJSONArray("child_links") ?: JSONArray()
+                usageAccess = UsageAccess.hasAccess(context)
+                dailyAutoShare = Store.dailyScreenTimeSync
+                message = ""
+            } catch (e: Exception) { message = e.message ?: "Could not refresh family status" }
+        }
+    }
+    LaunchedEffect(Unit) { refreshLinks() }
+
+    val activeLinks = (0 until childLinks.length()).count { childLinks.optJSONObject(it)?.optString("status") == "active" }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("SDC CHILD GUARDIAN", color = AppBlue, style = MaterialTheme.typography.labelLarge)
+        Text("Your device, your sharing controls", style = MaterialTheme.typography.headlineMedium)
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Family connection status", style = MaterialTheme.typography.titleLarge)
+                Text(if (activeLinks > 0) "Family link active — $activeLinks parent account(s) connected. This does not mean live device monitoring is running." else "Not connected — no parent account is linked.")
+                Text("This status remains visible. You can review and end each family link below.")
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Connect to a parent", style = MaterialTheme.typography.titleLarge)
+                Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                    qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan your parent's SDC invitation").setBeepEnabled(false).setOrientationLocked(false))
+                }) { Text("Scan parent QR invitation") }
+                OutlinedTextField(inviteCode, { inviteCode = it.trim() }, label = { Text("Or enter one-time invitation code") }, modifier = Modifier.fillMaxWidth())
+                Button(enabled = !busy && inviteCode.length >= 40, modifier = Modifier.fillMaxWidth(), onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            onIo { FamilyApi.acceptInvite(inviteCode) }
+                            inviteCode = ""; message = "Family link accepted. You can end it any time."
+                            refreshLinks()
+                        } catch (e: Exception) { message = e.message ?: "Could not accept invitation" }
+                        finally { busy = false }
+                    }
+                }) { Text(if (busy) "Connecting…" else "Review and accept invitation") }
+                Text("Accept only an invitation from a parent or guardian you know.")
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("This device", style = MaterialTheme.typography.titleLarge)
+                Text(if (deviceId.isBlank()) "This phone is not registered yet." else "Device linked · ID " + deviceId.take(8))
+                Button(enabled = !busy && deviceId.isBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val info = onIo { Perms.deviceInfo(context) }
+                            val registered = onIo { FamilyApi.registerDevice(Build.MANUFACTURER + " " + Build.MODEL, info) }
+                            deviceId = registered.optString("id"); Store.deviceId = deviceId
+                            message = "This phone is registered to your child account."
+                        } catch (e: Exception) { message = e.message ?: "Device registration failed" }
+                        finally { busy = false }
+                    }
+                }) { Text("Register this phone") }
+                Button(enabled = !busy && deviceId.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
+                    busy = true
+                    scope.launch {
+                        try { onIo { FamilyApi.heartbeat(deviceId, Perms.deviceInfo(context)) }; message = "Device status updated." }
+                        catch (e: Exception) { message = e.message ?: "Status update failed" }
+                        finally { busy = false }
+                    }
+                }) { Text("Update device status") }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Screen-time summary", style = MaterialTheme.typography.titleLarge)
+                Text(if (usageAccess) "Usage Access is enabled. Only a daily total in minutes is shared when you press the sync button." else "Usage Access is off. You must enable it in Android Settings before sending a daily total.")
+                Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                    context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                }) { Text("Open Usage Access settings") }
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                    usageAccess = UsageAccess.hasAccess(context)
+                    message = if (usageAccess) "Usage Access permission is enabled." else "Usage Access is still off. No screen-time report can be sent."
+                }) { Text("Refresh permission status") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Automatically share one daily total", style = MaterialTheme.typography.titleSmall)
+                        Text("Optional · only total minutes, no app names or activity details.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = dailyAutoShare,
+                        enabled = dailyAutoShare || (deviceId.isNotBlank() && usageAccess),
+                        onCheckedChange = { enabled ->
+                            dailyAutoShare = enabled
+                            if (enabled) {
+                                DailyScreenTimeSync.enable(context)
+                                message = "Daily aggregate sharing enabled. You can switch it off any time."
+                            } else {
+                                DailyScreenTimeSync.disable(context)
+                                message = "Automatic daily screen-time sharing stopped."
+                            }
+                        }
+                    )
+                }
+                if (dailyAutoShare && !usageAccess) Text("Automatic sharing is paused because Usage Access is off. You can still switch it off here.", color = MaterialTheme.colorScheme.error)
+                Button(enabled = usageAccess && deviceId.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val minutes = onIo { UsageAccess.todayMinutes(context) }
+                            val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                            onIo { FamilyApi.submitScreenTime(deviceId, date, minutes) }
+                            message = "Today's total shared: $minutes minutes."
+                        } catch (e: Exception) { message = e.message ?: "Screen-time report failed" }
+                        finally { busy = false }
+                    }
+                }) { Text("Share today's total screen-time") }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Check-in and help", style = MaterialTheme.typography.titleLarge)
+                Button(enabled = activeLinks > 0 && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                    busy = true
+                    scope.launch { try { onIo { FamilyApi.sendCheckin() }; message = "Your check-in was sent." } catch (e: Exception) { message = e.message ?: "Check-in failed" } finally { busy = false } }
+                }) { Text("Send 'I am okay' check-in") }
+                OutlinedButton(enabled = activeLinks > 0 && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                    busy = true
+                    scope.launch { try { onIo { FamilyApi.sendCheckin("SOS: I need help. Please contact me.") }; message = "Your help alert was sent to linked parent account(s)." } catch (e: Exception) { message = e.message ?: "Help alert failed" } finally { busy = false } }
+                }) { Text("Send help alert to parent") }
+            }
+        }
+
+        Text("Feature sharing status", style = MaterialTheme.typography.titleLarge)
+        FeatureLine("Device status and battery", if (deviceId.isNotBlank()) "Available · update is manual in this build" else "Not registered")
+        FeatureLine("Screen-time", if (usageAccess) "Usage Access enabled · share only when you choose" else "Permission not enabled")
+        FeatureLine("Location sharing", "Not included in this release")
+        FeatureLine("Camera and screen sessions", "Not included in this release")
+        FeatureLine("Photos and files", "Not included in this release")
+        FeatureLine("Call activity", "Not collected")
+        Text("No camera, microphone, location or gallery data is collected by this build. Android permission prompts cannot be bypassed.")
+        Text("Your family links", style = MaterialTheme.typography.titleLarge)
+        if (childLinks.length() == 0) Text("No parent or guardian linked.")
+        for (i in 0 until childLinks.length()) {
+            val link = childLinks.optJSONObject(i) ?: JSONObject()
+            val id = link.optString("id")
+            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Parent account · " + link.optString("parent_user_id").take(8))
+                    Text("Status: " + link.optString("status"))
+                    TextButton(onClick = {
+                        scope.launch { try { onIo { FamilyApi.revokeLink(id) }; DailyScreenTimeSync.disable(context); dailyAutoShare = false; refreshLinks(); message = "Family link ended. Automatic screen-time sharing stopped." } catch (e: Exception) { message = e.message ?: "Could not end link" } }
+                    }) { Text("End this family link") }
+                }
+            }
+        }
+        TextButton(onClick = { refreshLinks() }) { Text("Refresh family status") }
+        TextButton(onClick = { showDeleteDialog = true }) { Text("Delete account and data", color = MaterialTheme.colorScheme.error) }
+        TextButton(onClick = onLogout) { Text("Sign out") }
+        if (message.isNotBlank()) Text(message, color = AppBlue)
+    }
+    if (showDeleteDialog) DeleteAccountDialog(
+        busy = busy,
+        onDismiss = { if (!busy) showDeleteDialog = false },
+        onConfirm = {
+            busy = true
+            scope.launch {
+                try { onIo { FamilyApi.deleteAccount() }; onLogout() }
+                catch (e: Exception) { message = e.message ?: "Account deletion failed" }
+                finally { busy = false; showDeleteDialog = false }
+            }
+        }
+    )
+}
+
+@Composable
+private fun DeleteAccountDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    var confirmation by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete SDC account?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("This permanently deletes this account and its associated SDC data. It cannot be undone.")
+                OutlinedTextField(value = confirmation, onValueChange = { confirmation = it }, label = { Text("Type DELETE to confirm") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = confirmation == "DELETE" && !busy, onClick = onConfirm) { Text(if (busy) "Deleting…" else "Delete permanently", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun FeatureLine(name: String, status: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(name, modifier = Modifier.weight(1f))
+            Text(status, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = AppBlue)
+        }
+    }
+}
+
+private fun makeQr(value: String): Bitmap? = runCatching {
+    val matrix = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 520, 520)
+    Bitmap.createBitmap(520, 520, Bitmap.Config.ARGB_8888).also { bitmap ->
+        for (x in 0 until 520) for (y in 0 until 520) bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+    }
+}.getOrNull()
+
+private object UsageAccess {
+    fun hasAccess(context: Context): Boolean {
+        val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
+    }
+    fun todayMinutes(context: Context): Int {
+        check(hasAccess(context)) { "Enable Usage Access in Android Settings first." }
+        val calendar = java.util.Calendar.getInstance()
+        calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        calendar.set(java.util.Calendar.MINUTE, 0)
+        calendar.set(java.util.Calendar.SECOND, 0)
+        calendar.set(java.util.Calendar.MILLISECOND, 0)
+        val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, calendar.timeInMillis, System.currentTimeMillis())
+        val total = stats?.sumOf { it.totalTimeInForeground } ?: 0L
+        return (total / 60_000L).toInt().coerceIn(0, 1440)
+    }
+}
+
+private const val DAILY_SCREEN_TIME_WORK = "sdc-daily-screen-time"
+
+private object DailyScreenTimeSync {
+    fun enable(context: Context) {
+        Store.dailyScreenTimeSync = true
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<DailyScreenTimeWorker>(24, TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            DAILY_SCREEN_TIME_WORK,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+    }
+
+    fun disable(context: Context) {
+        Store.dailyScreenTimeSync = false
+        WorkManager.getInstance(context).cancelUniqueWork(DAILY_SCREEN_TIME_WORK)
+    }
+}
+
+/**
+ * Sends only a daily aggregate after the child explicitly enables the setting.
+ * It does not collect app names, URLs, messages, or per-app activity.
+ */
+class DailyScreenTimeWorker(
+    context: Context,
+    params: WorkerParameters
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        if (!Store.dailyScreenTimeSync) return Result.success()
+        val deviceId = Store.deviceId ?: return Result.success()
+        if (!UsageAccess.hasAccess(applicationContext)) return Result.success()
+
+        return try {
+            val links = FamilyApi.links().optJSONArray("child_links") ?: JSONArray()
+            val hasActiveParent = (0 until links.length()).any {
+                links.optJSONObject(it)?.optString("status") == "active"
+            }
+            if (!hasActiveParent) {
+                DailyScreenTimeSync.disable(applicationContext)
+                return Result.success()
+            }
+
+            val minutes = UsageAccess.todayMinutes(applicationContext)
+            val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            FamilyApi.submitScreenTime(deviceId, date, minutes)
+            Result.success()
+        } catch (error: Exception) {
+            if (error is Api.ApiError && error.code in 400..499) Result.failure()
+            else Result.retry()
+        }
+    }
+}
+
+private fun Int?.orZero(): Int = this ?: 0
