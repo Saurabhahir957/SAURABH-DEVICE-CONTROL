@@ -3,7 +3,7 @@ services:
     name: sdc-api
     runtime: node
     rootDir: server
-    buildCommand: npm ci
+    buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /health
     autoDeploy: true
