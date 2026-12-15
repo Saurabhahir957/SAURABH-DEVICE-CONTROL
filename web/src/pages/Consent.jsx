@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+const API = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8080' : '');
 const LABELS = {
   location_once: ['One-time location', 'Shares your current approximate location only after you separately press Share location and approve the browser prompt.'],
   selected_media: ['Files you select', 'Opens the browser file picker. Only files you choose and confirm can be shared; no gallery scanning.'],
@@ -13,6 +13,7 @@ export default function ConsentPage() {
   const [request, setRequest] = useState(null), [selected, setSelected] = useState([]), [error, setError] = useState(''), [done, setDone] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => {
     let alive = true;
+    if (!API) { setError('Consent service is not configured yet.'); return () => { alive = false; }; }
     fetch(API + '/consent/' + encodeURIComponent(token), { cache: 'no-store' })
       .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'This link is unavailable'); return j; })
       .then(j => { if (alive) setRequest(j); }).catch(e => { if (alive) setError(e.message); });
