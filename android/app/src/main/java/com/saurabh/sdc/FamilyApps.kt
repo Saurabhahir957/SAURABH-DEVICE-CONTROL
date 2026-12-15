@@ -190,6 +190,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var unlinkingId by remember { mutableStateOf("") }
     var cloudNotice by remember { mutableStateOf("") }
+    var cloudTagline by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
@@ -233,7 +234,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
 
     LaunchedEffect(Unit) {
         loadLinks()
-        try { cloudNotice = onIo { FamilyApi.remoteConfig() }.optJSONObject("messages")?.optString("dashboardNotice").orEmpty() }
+        try { val config = onIo { FamilyApi.remoteConfig() }; cloudNotice = config.optJSONObject("messages")?.optString("dashboardNotice").orEmpty(); cloudTagline = config.optJSONObject("brand")?.optString("tagline").orEmpty() }
         catch (_: Exception) { cloudNotice = "" }
     }
 
@@ -241,7 +242,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         PremiumDashboardHeader(
             role = "PARENT CONSOLE",
             headline = "Family dashboard",
-            subtitle = "Create trusted family links, review approved device information and manage permissions with clarity.",
+            subtitle = cloudTagline.ifBlank { "Create trusted family links, review approved device information and manage permissions with clarity." },
             firstLabel = "Linked children",
             firstValue = links.length().toString(),
             secondLabel = "Notifications",
@@ -438,6 +439,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     var dailyAutoShare by remember { mutableStateOf(Store.dailyScreenTimeSync) }
     var screenTimeConsent by remember { mutableStateOf(false) }
     var cloudNotice by remember { mutableStateOf("") }
+    var cloudTagline by remember { mutableStateOf("") }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (!result.contents.isNullOrBlank()) {
@@ -463,7 +465,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     LaunchedEffect(Unit) {
         DeviceStatusSync.enable(context)
         refreshLinks()
-        try { cloudNotice = onIo { FamilyApi.remoteConfig() }.optJSONObject("messages")?.optString("dashboardNotice").orEmpty() }
+        try { val config = onIo { FamilyApi.remoteConfig() }; cloudNotice = config.optJSONObject("messages")?.optString("dashboardNotice").orEmpty(); cloudTagline = config.optJSONObject("brand")?.optString("tagline").orEmpty() }
         catch (_: Exception) { cloudNotice = "" }
     }
 
@@ -472,7 +474,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
         PremiumDashboardHeader(
             role = "CHILD COMPANION",
             headline = "Your device. Your choices.",
-            subtitle = "See your connection status, review permissions and decide what information you share.",
+            subtitle = cloudTagline.ifBlank { "See your connection status, review permissions and decide what information you share." },
             firstLabel = "Family connections",
             firstValue = activeLinks.toString(),
             secondLabel = "Device registered",
