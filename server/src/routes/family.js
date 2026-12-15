@@ -51,8 +51,9 @@ r.post('/accept', wrap(async (req, res) => {
   if (claimError) throw claimError;
   if (!claimed) throw new HttpError(410, 'Family invitation was already used or expired');
 
-  const { data: existing } = await db.from('family_links').select('*')
+  const { data: existing, error: existingError } = await db.from('family_links').select('*')
     .eq('parent_user_id', claimed.parent_user_id).eq('child_user_id', req.user.id).maybeSingle();
+  if (existingError) throw existingError;
   let link = existing;
   if (existing?.status === 'revoked') {
     const { data, error } = await db.from('family_links').update({
@@ -95,6 +96,16 @@ r.post('/links/:id/revoke', wrap(async (req, res) => {
     status: 'revoked', revoked_at: new Date().toISOString()
   }).eq('id', link.id).eq('status', 'active');
   if (error) throw error;
+  const { error: checkinDeleteError } = await db.from('family_checkins').delete()
+    .eq('parent_user_id', link.parent_user_id).eq('child_user_id', link.child_user_id);
+  if (checkinDeleteError) throw checkinDeleteError;
+  const { data: remainingLinks, error: remainingError } = await db.from('family_links').select('id')
+    .eq('child_user_id', link.child_user_id).eq('status', 'active');
+  if (remainingError) throw remainingError;
+  if (!remainingLinks?.length) {
+    const { error: reportDeleteError } = await db.from('screen_time_daily').delete().eq('child_user_id', link.child_user_id);
+    if (reportDeleteError) throw reportDeleteError;
+  }
   const other = link.parent_user_id === req.user.id ? link.child_user_id : link.parent_user_id;
   await notify(other, 'Family link ended', 'The SDC family connection was ended. Shared device access is no longer available.');
   await audit(req, 'family.link_revoked', { family_link_id: link.id });
@@ -140,9 +151,10 @@ r.post('/screen-time', wrap(async (req, res) => {
   if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== body.report_date) {
     throw new HttpError(400, 'Invalid report date');
   }
-  const today = new Date().toISOString().slice(0, 10);
+  // Accept the child's local calendar date (including UTC+14) while rejecting future reports.
+  const latestAllowed = new Date(Date.now() + 14 * 60 * 60_000).toISOString().slice(0, 10);
   const oldest = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
-  if (body.report_date > today || body.report_date < oldest) throw new HttpError(400, 'Report date must be within the last 30 days');
+  if (body.report_date > latestAllowed || body.report_date < oldest) throw new HttpError(400, 'Report date must be within the last 30 days');
   const { data: device, error: deviceError } = await db.from('devices').select('id,user_id')
     .eq('id', body.device_id).eq('user_id', req.user.id).is('revoked_at', null).maybeSingle();
   if (deviceError) throw deviceError;
