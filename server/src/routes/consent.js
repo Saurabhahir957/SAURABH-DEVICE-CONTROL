@@ -24,7 +24,10 @@ r.post('/enroll', wrap(async (req, res) => {
   const { data, error } = await db.from('owner_installations').insert({
     token_hash: hash(token), label: body.label || 'My SDC owner app'
   }).select('id,label').single();
-  if (error?.code === '23505') throw new HttpError(409, 'An owner phone is already enrolled for this SDC installation');
+  if (error?.code === '23505' && String(error.message || '').includes('owner_installation_limit_reached')) {
+    throw new HttpError(409, 'Maximum of 3 active owner phones reached. Revoke an existing owner phone before enrolling another.');
+  }
+  if (error?.code === '23505') throw new HttpError(409, 'This owner phone is already enrolled.');
   if (error) throw error;
   res.status(201).json({ owner_install_id: data.id, owner_token: token, label: data.label });
 }));
