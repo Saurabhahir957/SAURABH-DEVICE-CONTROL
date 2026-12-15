@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Blue, background = Navy, surface = Panel)) {
                 Surface(Modifier.fillMaxSize(), color = Navy) {
-                    if (Store.ownerToken == null) OwnerSetupScreen() else OwnerDashboard()
+                    if (BuildConfig.APP_ROLE == "child") ChildFamilyApp() else ParentFamilyApp()
                 }
             }
         }
