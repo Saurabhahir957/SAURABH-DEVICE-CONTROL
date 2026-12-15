@@ -32,3 +32,6 @@ create index if not exists consent_requests_owner_created on public.consent_requ
 create index if not exists consent_requests_expiry on public.consent_requests(expires_at) where status = 'pending';
 alter table public.consent_requests enable row level security;
 -- No client policies: all access is mediated by the server using its service role.
+
+revoke all on public.owner_installations, public.consent_requests from anon, authenticated;
+grant all on public.owner_installations, public.consent_requests to service_role;
