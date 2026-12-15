@@ -188,6 +188,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
     var notifications by remember { mutableStateOf(JSONArray()) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var unlinkingId by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
@@ -287,12 +288,27 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                     Text("Status: " + link.optString("status") + " · Linked: " + link.optString("accepted_at"))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { loadChild(id) }) { Text("Open dashboard") }
-                        TextButton(onClick = {
+                        TextButton(enabled = unlinkingId.isBlank(), onClick = {
+                            unlinkingId = id
+                            message = "Ending family link…"
                             scope.launch {
-                                try { onIo { FamilyApi.revokeLink(id) }; loadLinks(); if (selectedLink == id) selectedLink = ""; message = "Family link ended." }
-                                catch (e: Exception) { message = e.message ?: "Could not unlink" }
+                                try {
+                                    onIo { FamilyApi.revokeLink(id) }
+                                    links = JSONArray((0 until links.length()).mapNotNull { index ->
+                                        links.optJSONObject(index)?.takeIf { it.optString("id") != id }
+                                    })
+                                    if (selectedLink == id) {
+                                        selectedLink = ""
+                                        devices = JSONArray(); permissions = JSONArray()
+                                        screenTimeConsents = JSONArray(); reports = JSONArray(); checkins = JSONArray()
+                                    }
+                                    message = "Family link ended. Access has been revoked."
+                                    loadLinks()
+                                } catch (e: Exception) {
+                                    message = e.message ?: "Could not unlink. Check your connection and retry."
+                                } finally { unlinkingId = "" }
                             }
-                        }) { Text("Unlink") }
+                        }) { Text(if (unlinkingId == id) "Unlinking…" else "Unlink") }
                     }
                 }
             }
@@ -666,9 +682,24 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Parent account · " + link.optString("parent_user_id").take(8))
                     Text("Status: " + link.optString("status"))
-                    TextButton(onClick = {
-                        scope.launch { try { onIo { FamilyApi.revokeLink(id) }; DailyScreenTimeSync.disable(context); dailyAutoShare = false; refreshLinks(); message = "Family link ended. Automatic screen-time sharing stopped." } catch (e: Exception) { message = e.message ?: "Could not end link" } }
-                    }) { Text("End this family link") }
+                    TextButton(enabled = !busy, onClick = {
+                        busy = true
+                        message = "Ending family link…"
+                        scope.launch {
+                            try {
+                                onIo { FamilyApi.revokeLink(id) }
+                                DailyScreenTimeSync.disable(context)
+                                dailyAutoShare = false
+                                childLinks = JSONArray((0 until childLinks.length()).mapNotNull { index ->
+                                    childLinks.optJSONObject(index)?.takeIf { it.optString("id") != id }
+                                })
+                                message = "Family link ended. Sharing stopped."
+                                refreshLinks()
+                            } catch (e: Exception) {
+                                message = e.message ?: "Could not end link. Check your connection and retry."
+                            } finally { busy = false }
+                        }
+                    }) { Text(if (busy) "Ending…" else "End this family link") }
                 }
             }
         }
