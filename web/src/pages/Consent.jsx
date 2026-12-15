@@ -12,13 +12,13 @@ function detectDeviceContext() {
 }
 const LABELS = {
   location_once: ['One-time location', 'After approval, you must separately tap “Share my location once” and allow your browser to share one location fix. No continuous tracking.'],
-  selected_media: ['Photos and files you choose', 'Not active in this release. No gallery is opened, scanned, uploaded or shared.'],
+  selected_media: ['Photos and files you choose', 'After approval, you may manually select a JPG, PNG, WebP or PDF file (up to 10 MB). No gallery scanning.'],
   camera_live: ['Live camera', 'Not active in this release. Your camera will not start and no video is sent.'],
   microphone_live: ['Live microphone', 'Not active in this release. Your microphone will not start and no audio is sent.']
 };
 export default function ConsentPage() {
   const { token } = useParams();
-  const [request, setRequest] = useState(null), [selected, setSelected] = useState([]), [deviceContext] = useState(() => detectDeviceContext()), [error, setError] = useState(''), [done, setDone] = useState(''), [busy, setBusy] = useState(false), [locationState, setLocationState] = useState('');
+  const [request, setRequest] = useState(null), [selected, setSelected] = useState([]), [chosenFile, setChosenFile] = useState(null), [uploadState, setUploadState] = useState(''), [deviceContext] = useState(() => detectDeviceContext()), [error, setError] = useState(''), [done, setDone] = useState(''), [busy, setBusy] = useState(false), [locationState, setLocationState] = useState('');
   useEffect(() => {
     let alive = true;
     if (!API) { setError('Consent service is not configured yet.'); return () => { alive = false; }; }
@@ -38,6 +38,22 @@ export default function ConsentPage() {
       setDone(decision);
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
+  const uploadSelectedFile = async () => {
+    if (!chosenFile) return;
+    if (!['image/jpeg','image/png','image/webp','application/pdf'].includes(chosenFile.type)) { setUploadState('Choose a JPG, PNG, WebP image or PDF.'); return; }
+    if (chosenFile.size > 10 * 1024 * 1024) { setUploadState('Maximum file size is 10 MB.'); return; }
+    setUploadState('Preparing secure upload…');
+    try {
+      const auth = await fetch(API + '/consent/' + encodeURIComponent(token) + '/media/authorize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_name: chosenFile.name, mime_type: chosenFile.type, size_bytes: chosenFile.size }) });
+      const a = await auth.json(); if (!auth.ok) throw new Error(a.error || 'Could not authorize upload');
+      setUploadState('Uploading selected file…');
+      const put = await fetch(a.upload_url, { method: 'PUT', headers: { 'Content-Type': chosenFile.type, 'x-upsert': 'false' }, body: chosenFile });
+      if (!put.ok) throw new Error('File upload failed. Please try again.');
+      const doneResponse = await fetch(API + '/consent/' + encodeURIComponent(token) + '/media/' + encodeURIComponent(a.id) + '/complete', { method: 'POST' });
+      const d = await doneResponse.json(); if (!doneResponse.ok) throw new Error(d.error || 'Could not finish upload');
+      setUploadState('Your selected file was shared securely with the requesting owner.'); setChosenFile(null);
+    } catch (e) { setUploadState(e.message); }
+  };
   const shareLocation = () => {
     if (!navigator.geolocation) { setLocationState('This browser does not support location sharing.'); return; }
     setLocationState('Waiting for your location permission…');
@@ -52,9 +68,9 @@ export default function ConsentPage() {
       } catch (e) { setLocationState(e.message); }
     }, e => setLocationState(e.code === 1 ? 'Location permission was denied. Nothing was shared.' : 'Could not get your location: ' + e.message), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
   };
-  if (done) return <main className="consent-wrap"><section className="consent-card"><div className="consent-mark">{done === 'approved' ? '✓' : '×'}</div><h1>{done === 'approved' ? 'Your choice was recorded' : 'Request declined'}</h1><p>{done === 'approved' ? 'Your selected choices were recorded. No camera or microphone has started, and no gallery has been scanned.' : 'No permissions were granted. You can safely close this page.'}</p>
+  if (done) return <main className="consent-wrap"><section className="consent-card"><div className="consent-mark">{done === 'approved' ? '✓' : '×'}</div><h1>{done === 'approved' ? 'Your choice was recorded' : 'Request declined'}</h1><p>{done === 'approved' ? 'Your selected choices were recorded. No camera or microphone has started, and no gallery has been scanned. Only a file you manually select can be shared.' : 'No permissions were granted. You can safely close this page.'}</p>
     {done === 'approved' && selected.includes('location_once') && <div className="consent-note"><strong>One-time location sharing</strong><p>Your location is not shared just because you approved. Tap below to request your browser's location permission and send one location fix to the requesting owner.</p><button className="consent-allow" onClick={shareLocation}>Share my location once</button>{locationState && <p aria-live="polite">{locationState}</p>}</div>}
-    {done === 'approved' && selected.includes('selected_media') && <p className="consent-note">Photo/file sharing is not implemented yet. No files were accessed or uploaded.</p>}
+    {done === 'approved' && selected.includes('selected_media') && <div className="consent-note"><strong>Share a file you choose</strong><p>Only a file you manually select will be uploaded. Supported: JPG, PNG, WebP or PDF, up to 10 MB. No gallery scanning.</p><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => { setChosenFile(e.target.files?.[0] || null); setUploadState(''); }}/>{chosenFile && <p>{chosenFile.name} · {(chosenFile.size / 1024 / 1024).toFixed(2)} MB</p>}<button className="consent-allow" disabled={!chosenFile} onClick={uploadSelectedFile}>Share selected file</button>{uploadState && <p aria-live="polite">{uploadState}</p>}</div>}
     {done === 'approved' && (selected.includes('camera_live') || selected.includes('microphone_live')) && <p className="consent-note">Live camera and microphone sessions are not implemented yet. No sensor was started.</p>}
   </section></main>;
   if (error && !request) return <main className="consent-wrap"><section className="consent-card"><h1>Consent link unavailable</h1><p>{error}</p></section></main>;
@@ -64,7 +80,7 @@ export default function ConsentPage() {
     <p><strong>{request.owner_label}</strong> is requesting your choice for this purpose:</p>
     <p className="consent-note"><strong>Device detected:</strong> {deviceContext.device_type} · {deviceContext.os} · {deviceContext.browser}. If you approve and submit, these basic categories and your language are shared with the requester. No unique device ID is collected.</p>
     <blockquote>{request.purpose}</blockquote>
-    <p className="consent-note"><strong>Important:</strong> Approval alone does not access your phone. One-time location can be shared only after you separately tap the location button and grant browser permission. Photos/files, camera and microphone are not active in this release.</p>
+    <p className="consent-note"><strong>Important:</strong> Approval alone does not access your phone. One-time location can be shared only after you separately tap the location button and grant browser permission. Only manually selected photos/files can be shared after approval. Camera and microphone sessions are not active in this release.</p>
     <p>Maximum requested session duration: <strong>{request.duration_minutes} minutes</strong>. This consent link expires at {new Date(request.expires_at).toLocaleString()}.</p>
     <h2>What the owner is asking about</h2>
     <div className="consent-options">{request.requested.map(key => <label className="consent-option" key={key}>
