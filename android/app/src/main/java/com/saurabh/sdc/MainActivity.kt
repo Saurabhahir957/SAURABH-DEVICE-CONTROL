@@ -85,8 +85,6 @@ private fun OwnerDashboard() {
     var duration by remember { mutableIntStateOf(10) }
     var location by remember { mutableStateOf(false) }
     var media by remember { mutableStateOf(false) }
-    var camera by remember { mutableStateOf(false) }
-    var microphone by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var createdLink by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -112,20 +110,17 @@ private fun OwnerDashboard() {
                 Text("Ask only for what is necessary", style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Checkbox(location, { location = it }); Text("One-time location") }
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Checkbox(media, { media = it }); Text("Files selected by recipient") }
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Checkbox(camera, { camera = it }); Text("Visible live camera session") }
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Checkbox(microphone, { microphone = it }); Text("Visible live microphone session") }
+                Text("Live camera and microphone sessions are not enabled yet. They cannot be requested from this release.", color = Color(0xFFFFC978))
                 Text("Maximum session duration: $duration minutes")
                 Slider(value = duration.toFloat(), onValueChange = { duration = it.toInt().coerceIn(1, 30) }, valueRange = 1f..30f, steps = 28)
                 Button(
-                    enabled = !busy && purpose.trim().length >= 5 && (location || media || camera || microphone),
+                    enabled = !busy && purpose.trim().length >= 5 && (location || media),
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         busy = true; error = ""; createdLink = ""
                         val caps = buildList {
                             if (location) add("location_once")
                             if (media) add("selected_media")
-                            if (camera) add("camera_live")
-                            if (microphone) add("microphone_live")
                         }
                         scope.launch {
                             try {
