@@ -48,9 +48,9 @@ const REMOTE_DEFAULTS = {
 };
 const REMOTE_FEATURES = [
   ['deviceStatus','Device status'], ['batteryStatus','Battery status'],
-  ['screenTimeSummaries','Screen-time summaries'], ['locationSharing','Location sharing'],
-  ['safeZones','Safe zones'], ['appUsageReports','App usage reports'],
-  ['appRestrictions','App restrictions'], ['webFiltering','Web filtering'],
+  ['screenTimeSummaries','Screen-time summaries'], 
+   
+   
   ['activityAlerts','Activity alerts'], ['selectedFileSharing','Child-selected file sharing']
 ];
 export function RemoteConfig() {
@@ -91,7 +91,7 @@ export function RemoteConfig() {
       </Card>
       <Card title="Feature availability">
         <div className="grid2">{REMOTE_FEATURES.map(([key,label]) => <label className="consent-option" key={key}><input type="checkbox" checked={!!config.features[key]} onChange={e => setPart('features',key,e.target.checked)} /><span><strong>{label}</strong></span></label>)}</div>
-        <p className="small muted">Live camera, microphone and screen mirroring remain disabled in this release and cannot be enabled from cloud settings.</p>
+        <p className="small muted">Location sharing, safe zones, app usage reports, app restrictions, web filtering, camera, microphone and screen mirroring are not available for remote activation in this release.</p>
       </Card>
       <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save cloud settings'}</button>
     </form>
