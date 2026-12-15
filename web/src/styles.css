@@ -46,3 +46,23 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1rem;margin:0}dt{color
 .consent-deny{background:#29364b;color:#fff}.consent-allow{background:#79aaff;color:#081326}.consent-actions button:disabled{opacity:.45;cursor:not-allowed}
 .consent-error{color:#ff9c9c!important}.consent-foot{display:block;text-align:center;margin-top:18px;color:#8495b0}
 .consent-mark{font-size:36px;color:#8cb8ff}
+
+
+.guardian-wrap{min-height:100vh;padding:28px 16px;background:radial-gradient(ellipse at top,#142544 0,#080d18 55%);color:#edf2ff}
+.guardian-shell{width:min(100%,820px);margin:0 auto}
+.guardian-header{padding:18px 4px 22px}
+.guardian-header h1{font-size:clamp(30px,6vw,44px);margin:10px 0}
+.guardian-subtitle,.guardian-muted{color:#aebdd4}
+.guardian-monitor{display:flex;gap:14px;align-items:flex-start;padding:18px;border:1px solid #5573a4;background:#142642;border-radius:15px;box-shadow:0 12px 40px #0003}
+.guardian-monitor-icon{display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:50%;background:#294b78;color:#d8e9ff;font-weight:800}
+.guardian-monitor p{margin:6px 0;color:#dce8fa}
+.guardian-monitor small{color:#b7c7dd;line-height:1.5}
+.guardian-card{margin-top:18px;padding:20px;background:#111b2d;border:1px solid #263650;border-radius:15px}
+.guardian-card h2{font-size:19px;margin:0 0 8px}
+.guardian-list{display:grid;gap:0;margin-top:12px}
+.guardian-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-top:1px solid #293950}
+.guardian-row>div{display:grid;gap:4px}.guardian-row small{color:#aebdd4;line-height:1.4}
+.guardian-state{max-width:48%;text-align:right;font-size:12px;color:#d8e5f7;background:#1c2b43;border:1px solid #354967;border-radius:999px;padding:6px 10px}
+.guardian-safety ul{padding-left:20px;color:#c4d0e2}.guardian-safety li{margin:9px 0}
+.guardian-footer{padding:22px 4px;color:#8597b5;font-size:12px}
+@media(max-width:560px){.guardian-row{align-items:flex-start;flex-direction:column;gap:8px}.guardian-state{max-width:100%;text-align:left}}
