@@ -1,6 +1,7 @@
 package com.saurabh.sdc
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -160,6 +161,7 @@ private fun OwnerDashboard() {
         for (i in 0 until requests.length()) {
             val item = requests.optJSONObject(i) ?: JSONObject()
             val id = item.optString("id")
+            var sharedFiles by remember(id) { mutableStateOf(JSONArray()) }
             Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(item.optString("purpose", "Consent request"), style = MaterialTheme.typography.titleMedium)
@@ -168,6 +170,21 @@ private fun OwnerDashboard() {
                     item.optJSONObject("device_context")?.let { info ->
                         Text("Recipient device: " + info.optString("device_type") + " · " + info.optString("os"))
                         Text("Browser: " + info.optString("browser") + " · Language: " + info.optString("language"))
+                    }
+                    if (item.optJSONArray("approved")?.let { arr -> (0 until arr.length()).any { arr.optString(it) == "selected_media" } } == true) {
+                        TextButton(onClick = {
+                            scope.launch {
+                                try { sharedFiles = io { Api.consentMedia(id) } }
+                                catch (e: Exception) { error = e.message ?: "Could not load shared files" }
+                            }
+                        }) { Text("Load recipient-shared files") }
+                        for (j in 0 until sharedFiles.length()) {
+                            val file = sharedFiles.optJSONObject(j) ?: JSONObject()
+                            TextButton(onClick = {
+                                val url = file.optString("url")
+                                if (url.startsWith("https://")) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            }) { Text(file.optString("file_name") + " · " + file.optLong("size_bytes") / 1024 + " KB") }
+                        }
                     }
                     item.optJSONObject("shared_location")?.let { loc ->
                         Text("Location shared: " + item.optString("location_shared_at"))
