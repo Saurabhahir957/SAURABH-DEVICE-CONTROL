@@ -2,9 +2,13 @@ name: SDC CI
 
 on:
   push:
-    branches: [main, feature/transparent-guardian-child-dashboard]
+    branches:
+      - main
+      - feature/transparent-guardian-child-dashboard
+      - feature/parent-managed-consent-mode
   pull_request:
-    branches: [main]
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -20,7 +24,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
       - run: npm test
 
   web:
@@ -33,5 +39,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
       - run: npm run build
