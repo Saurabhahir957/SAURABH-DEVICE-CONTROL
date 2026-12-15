@@ -46,11 +46,11 @@ const REMOTE_DEFAULTS = {
     screenMirroring: false
   }
 };
-const REMOTE_FEATURES = [
+const REMOTE_FEATURE_STATUS = [
   ['deviceStatus','Device status'], ['batteryStatus','Battery status'],
-  ['screenTimeSummaries','Screen-time summaries'], 
-   
-   
+  ['screenTimeSummaries','Screen-time summaries'], ['locationSharing','Location sharing'],
+  ['safeZones','Safe zones'], ['appUsageReports','App usage reports'],
+  ['appRestrictions','App restrictions'], ['webFiltering','Web filtering'],
   ['activityAlerts','Activity alerts'], ['selectedFileSharing','Child-selected file sharing']
 ];
 export function RemoteConfig() {
@@ -90,8 +90,8 @@ export function RemoteConfig() {
         <label>Support message<input maxLength={240} value={config.messages.supportMessage} onChange={e => setPart('messages','supportMessage',e.target.value)} placeholder="Optional support information" /></label>
       </Card>
       <Card title="Feature availability">
-        <div className="grid2">{REMOTE_FEATURES.map(([key,label]) => <label className="consent-option" key={key}><input type="checkbox" checked={!!config.features[key]} onChange={e => setPart('features',key,e.target.checked)} /><span><strong>{label}</strong></span></label>)}</div>
-        <p className="small muted">Location sharing, safe zones, app usage reports, app restrictions, web filtering, camera, microphone and screen mirroring are not available for remote activation in this release.</p>
+        <div className="grid2">{REMOTE_FEATURE_STATUS.map(([key,label]) => <div className="consent-option" key={key}><span><strong>{label}</strong></span><span className={'badge ' + (config.features[key] ? 'ok' : '')}>{config.features[key] ? 'Available in app' : 'Not available yet'}</span></div>)}</div>
+        <p className="small muted">This registry is informational in this release. Only branding and dashboard messages can currently be changed remotely. Feature availability will become configurable only after each capability is implemented and tested in the app.</p>
       </Card>
       <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save cloud settings'}</button>
     </form>
