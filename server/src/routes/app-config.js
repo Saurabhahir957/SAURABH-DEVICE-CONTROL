@@ -1,30 +1,10 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { wrap, requireAuth } from '../middleware.js';
+import { DEFAULT_APP_CONFIG } from '../lib/remote-config.js';
 
 export const r = Router();
 r.use(requireAuth);
-
-export const DEFAULT_APP_CONFIG = Object.freeze({
-  version: 1,
-  brand: { name: 'SAURABH DEVICE CONTROL', tagline: 'Family safety, with clarity.' },
-  messages: { dashboardNotice: '', supportMessage: '' },
-  features: {
-    deviceStatus: true,
-    batteryStatus: true,
-    screenTimeSummaries: true,
-    locationSharing: false,
-    safeZones: false,
-    appUsageReports: false,
-    appRestrictions: false,
-    webFiltering: false,
-    activityAlerts: true,
-    selectedFileSharing: true,
-    liveCamera: false,
-    liveMicrophone: false,
-    screenMirroring: false
-  }
-});
 
 r.get('/', wrap(async (_req, res) => {
   const { data, error } = await db.from('app_remote_config')
