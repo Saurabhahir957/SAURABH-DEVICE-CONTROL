@@ -189,6 +189,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var unlinkingId by remember { mutableStateOf("") }
+    var cloudNotice by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
@@ -230,7 +231,11 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) { loadLinks() }
+    LaunchedEffect(Unit) {
+        loadLinks()
+        try { cloudNotice = onIo { FamilyApi.remoteConfig() }.optJSONObject("messages")?.optString("dashboardNotice").orEmpty() }
+        catch (_: Exception) { cloudNotice = "" }
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PremiumDashboardHeader(
@@ -242,6 +247,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
             secondLabel = "Notifications",
             secondValue = notifications.length().toString()
         )
+        if (cloudNotice.isNotBlank()) PremiumCard { Text(cloudNotice, color = Premium.Text) }
         PremiumSectionHeader("OVERVIEW", "Your family space", "Manage invitations, linked devices and account activity in one place.")
         PremiumSectionHeader("CONNECTIONS", "Connect a child account", "Create a one-time invitation that the child accepts on their own device.")
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
@@ -431,6 +437,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     var usageAccess by remember { mutableStateOf(UsageAccess.hasAccess(context)) }
     var dailyAutoShare by remember { mutableStateOf(Store.dailyScreenTimeSync) }
     var screenTimeConsent by remember { mutableStateOf(false) }
+    var cloudNotice by remember { mutableStateOf("") }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (!result.contents.isNullOrBlank()) {
@@ -453,7 +460,12 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             } catch (e: Exception) { message = e.message ?: "Could not refresh family status" }
         }
     }
-    LaunchedEffect(Unit) { DeviceStatusSync.enable(context); refreshLinks() }
+    LaunchedEffect(Unit) {
+        DeviceStatusSync.enable(context)
+        refreshLinks()
+        try { cloudNotice = onIo { FamilyApi.remoteConfig() }.optJSONObject("messages")?.optString("dashboardNotice").orEmpty() }
+        catch (_: Exception) { cloudNotice = "" }
+    }
 
     val activeLinks = (0 until childLinks.length()).count { childLinks.optJSONObject(it)?.optString("status") == "active" }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -466,6 +478,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             secondLabel = "Device registered",
             secondValue = if (deviceId.isBlank()) "No" else "Yes"
         )
+        if (cloudNotice.isNotBlank()) PremiumCard { Text(cloudNotice, color = Premium.Text) }
         PremiumSectionHeader("QUICK OVERVIEW", "Device features", "Each feature has its own status card. Unavailable features are clearly marked.")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PremiumFeatureTile("Battery", "Automatic status sync", "🔋", Modifier.weight(1f))
