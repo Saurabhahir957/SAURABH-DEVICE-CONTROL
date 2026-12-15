@@ -108,27 +108,40 @@ r.get('/links', wrap(async (req, res) => {
 // Either side may unlink. Parent loses all child-device visibility immediately.
 r.post('/links/:id/revoke', wrap(async (req, res) => {
   const { data: link, error: findError } = await db.from('family_links').select('*')
-    .eq('id', req.params.id).in('status', ['active']).or(`parent_user_id.eq.${req.user.id},child_user_id.eq.${req.user.id}`).maybeSingle();
+    .eq('id', req.params.id).eq('status', 'active')
+    .or(`parent_user_id.eq.${req.user.id},child_user_id.eq.${req.user.id}`).maybeSingle();
   if (findError) throw findError;
   if (!link) throw new HttpError(404, 'Active family link not found');
-  const { error } = await db.from('family_links').update({
+
+  // Revoke access first. Once this succeeds, all protected family endpoints
+  // reject the link immediately, even if optional cleanup/notifications fail.
+  const { data: revoked, error: revokeError } = await db.from('family_links').update({
     status: 'revoked', revoked_at: new Date().toISOString()
-  }).eq('id', link.id).eq('status', 'active');
-  if (error) throw error;
-  const { error: checkinDeleteError } = await db.from('family_checkins').delete()
-    .eq('parent_user_id', link.parent_user_id).eq('child_user_id', link.child_user_id);
-  if (checkinDeleteError) throw checkinDeleteError;
-  const { data: remainingLinks, error: remainingError } = await db.from('family_links').select('id')
-    .eq('child_user_id', link.child_user_id).eq('status', 'active');
-  if (remainingError) throw remainingError;
-  if (!remainingLinks?.length) {
-    const { error: reportDeleteError } = await db.from('screen_time_daily').delete().eq('child_user_id', link.child_user_id);
-    if (reportDeleteError) throw reportDeleteError;
-  }
+  }).eq('id', link.id).eq('status', 'active').select('id').maybeSingle();
+  if (revokeError) throw revokeError;
+  if (!revoked) throw new HttpError(409, 'Family link was already ended. Refresh the dashboard.');
+
   const other = link.parent_user_id === req.user.id ? link.child_user_id : link.parent_user_id;
-  await notify(other, 'Family link ended', 'The SDC family connection was ended. Shared device access is no longer available.');
-  await audit(req, 'family.link_revoked', { family_link_id: link.id });
-  res.json({ ok: true, status: 'revoked' });
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, status: 'revoked', id: link.id });
+
+  // Best-effort housekeeping must never turn a successful unlink into a
+  // misleading failure response on the client.
+  Promise.allSettled([
+    db.from('family_checkins').delete()
+      .eq('parent_user_id', link.parent_user_id).eq('child_user_id', link.child_user_id),
+    (async () => {
+      const { data, error } = await db.from('family_links').select('id')
+        .eq('child_user_id', link.child_user_id).eq('status', 'active');
+      if (error) throw error;
+      if (!data?.length) {
+        const result = await db.from('screen_time_daily').delete().eq('child_user_id', link.child_user_id);
+        if (result.error) throw result.error;
+      }
+    })(),
+    notify(other, 'Family link ended', 'The SDC family connection was ended. Shared device access is no longer available.'),
+    audit(req, 'family.link_revoked', { family_link_id: link.id })
+  ]).catch(() => {});
 }));
 
 r.get('/links/:id/devices', wrap(async (req, res) => {
