@@ -1,6 +1,15 @@
 package com.saurabh.sdc
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +22,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -45,3 +60,28 @@ private val PremiumTypography=Typography(
  colors=CardDefaults.cardColors(containerColor=Premium.Glass)){Column(Modifier.padding(16.dp),content=content)}
 }
 @Composable fun PremiumEyebrow(text:String){Text(text,style=MaterialTheme.typography.labelLarge,color=Premium.Gold)}
+
+
+@Composable
+fun PremiumBrandMark() {
+ Row(verticalAlignment=Alignment.CenterVertically) {
+  Box(Modifier.size(54.dp).background(Brush.linearGradient(listOf(Premium.Blue,Premium.Violet)),CircleShape),contentAlignment=Alignment.Center) {
+   Icon(Icons.Default.Shield,contentDescription="SDC shield",tint=Color.White,modifier=Modifier.size(30.dp))
+  }
+  Spacer(Modifier.width(12.dp))
+  Column {
+   Text("SAURABH",fontSize=15.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp,color=Premium.Text)
+   Text("DEVICE CONTROL",fontSize=10.sp,fontWeight=FontWeight.SemiBold,letterSpacing=2.sp,color=Premium.Muted)
+  }
+ }
+}
+
+@Composable
+fun PremiumPrimaryButton(text:String,enabled:Boolean=true,onClick:()->Unit) {
+ Button(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth().height(54.dp),
+  shape=RoundedCornerShape(16.dp),
+  colors=ButtonDefaults.buttonColors(containerColor=Premium.Blue,disabledContainerColor=Premium.Edge),
+  elevation=ButtonDefaults.buttonElevation(defaultElevation=4.dp,pressedElevation=1.dp)) {
+  Text(text,fontWeight=FontWeight.Bold,letterSpacing=0.2.sp)
+ }
+}

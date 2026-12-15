@@ -55,18 +55,47 @@ private suspend fun <T> onIo(block: () -> T): T = withContext(Dispatchers.IO) { 
 @Composable
 fun ParentFamilyApp() {
     var authenticated by remember { mutableStateOf(!Store.access.isNullOrBlank()) }
-    if (!authenticated) AuthPanel("SDC Parent", onAuthenticated = { authenticated = true })
-    else ParentDashboard(onLogout = { FamilyApi.logout(); authenticated = false })
+    var welcomed by remember { mutableStateOf(false) }
+    if (!authenticated) AuthPanel("SDC Parent", onAuthenticated = { authenticated = true; welcomed = false })
+    else if (!welcomed) PremiumWelcomeScreen("PARENT CONSOLE", "Your family, clearly connected.", "Manage invitations, review approved device information and stay in control of family connections.", onContinue = { welcomed = true })
+    else ParentDashboard(onLogout = { FamilyApi.logout(); authenticated = false; welcomed = false })
 }
 
 @Composable
 fun ChildFamilyApp() {
     val context = LocalContext.current
     var authenticated by remember { mutableStateOf(!Store.access.isNullOrBlank()) }
-    if (!authenticated) AuthPanel("SDC Child Guardian", onAuthenticated = { authenticated = true })
-    else ChildDashboard(onLogout = { DailyScreenTimeSync.disable(context); FamilyApi.logout(); authenticated = false })
+    var welcomed by remember { mutableStateOf(false) }
+    if (!authenticated) AuthPanel("SDC Child Guardian", onAuthenticated = { authenticated = true; welcomed = false })
+    else if (!welcomed) PremiumWelcomeScreen("CHILD COMPANION", "Your device. Your choices.", "Review family connections, manage your permissions and choose what information you share.", onContinue = { welcomed = true })
+    else ChildDashboard(onLogout = { DailyScreenTimeSync.disable(context); FamilyApi.logout(); authenticated = false; welcomed = false })
 }
 
+
+
+@Composable
+private fun PremiumWelcomeScreen(kicker: String, headline: String, description: String, onContinue: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        PremiumBrandMark()
+        Spacer(Modifier.height(34.dp))
+        PremiumEyebrow(kicker)
+        Spacer(Modifier.height(12.dp))
+        Text(headline, style = MaterialTheme.typography.headlineSmall, color = Premium.Text)
+        Spacer(Modifier.height(12.dp))
+        Text(description, style = MaterialTheme.typography.bodyLarge, color = Premium.Muted)
+        Spacer(Modifier.height(28.dp))
+        PremiumCard {
+            Text("Designed around clarity and consent", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Text("Every section is clearly labelled. You stay informed about account status, connected devices and sharing permissions.", color = Premium.Muted)
+        }
+        Spacer(Modifier.height(22.dp))
+        PremiumPrimaryButton("Continue to dashboard", true, onContinue)
+    }
+}
 @Composable
 private fun AuthPanel(title: String, onAuthenticated: () -> Unit) {
     var email by remember { mutableStateOf("") }
@@ -74,22 +103,33 @@ private fun AuthPanel(title: String, onAuthenticated: () -> Unit) {
     var registering by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(Modifier.height(48.dp))
-        Text("SAURABH DEVICE CONTROL", style = MaterialTheme.typography.labelLarge, color = AppBlue)
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        Text("Use a separate account for each family member. Never share one account between the parent and child apps.")
-        OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(password, { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-        if (message.isNotBlank()) Text(message, color = AppBlue)
-        Button(
-            enabled = !busy && email.contains("@") && password.length >= 10,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
+        Spacer(Modifier.height(28.dp))
+        PremiumBrandMark()
+        PremiumEyebrow("SECURE FAMILY PLATFORM")
+        Text("Welcome back", style = MaterialTheme.typography.headlineSmall, color = Premium.Text)
+        Text("Sign in to continue to $title", color = Premium.Muted, style = MaterialTheme.typography.bodyLarge)
+        PremiumCard {
+            Text("Your account", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(email, { email = it }, label = { Text("Email address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                password, { password = it }, label = { Text("Password") }, singleLine = true,
+                visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "HIDE" else "SHOW") } },
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (message.isNotBlank()) Text(message, color = if (message.contains("failed", true) || message.contains("invalid", true)) Premium.Bad else Premium.Blue)
+            Spacer(Modifier.height(10.dp))
+            PremiumPrimaryButton(
+                text = if (busy) "Please wait…" else if (registering) "Create account" else "Sign in securely",
+                enabled = !busy && email.contains("@") && password.length >= 10
+            ) {
                 busy = true; message = ""
                 scope.launch {
                     try {
@@ -104,14 +144,18 @@ private fun AuthPanel(title: String, onAuthenticated: () -> Unit) {
                     finally { busy = false }
                 }
             }
-        ) { Text(if (busy) "Please wait…" else if (registering) "Create account" else "Sign in") }
-        TextButton(onClick = { registering = !registering; message = "" }) {
-            Text(if (registering) "Already registered? Sign in" else "New family account? Create one")
+            TextButton(onClick = { registering = !registering; message = "" }) {
+                Text(if (registering) "Already registered? Sign in" else "New here? Create an account")
+            }
         }
-        Text("Password must contain at least 10 characters, uppercase, lowercase and a number.")
+        Text("Password must contain at least 10 characters, uppercase, lowercase and a number.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(androidx.compose.material.icons.Icons.Default.Lock, contentDescription = null, tint = Premium.Good)
+            Spacer(Modifier.width(8.dp))
+            Text("Your account is protected by secure sign-in.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
-
 @Composable
 private fun ParentDashboard(onLogout: () -> Unit) {
     val context = LocalContext.current
