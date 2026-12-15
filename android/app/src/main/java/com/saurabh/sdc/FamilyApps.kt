@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -213,6 +214,21 @@ private fun ParentDashboard(onLogout: () -> Unit) {
             } catch (e: Exception) { message = e.message ?: "Could not load child details" }
         }
     }
+    LaunchedEffect(selectedLink) {
+        if (selectedLink.isNotBlank()) {
+            while (true) {
+                delay(30_000)
+                val activeId = selectedLink
+                try {
+                    val result = onIo { FamilyApi.devices(activeId) }
+                    devices = result.optJSONArray("devices") ?: JSONArray()
+                } catch (_: Exception) {
+                    // Keep the last successful status visible during temporary network loss.
+                }
+            }
+        }
+    }
+
     LaunchedEffect(Unit) { loadLinks() }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
