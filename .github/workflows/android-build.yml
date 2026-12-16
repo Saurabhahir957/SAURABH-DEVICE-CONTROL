@@ -13,33 +13,38 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android:
     runs-on: ubuntu-22.04
+    timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools platforms;android-34 build-tools;34.0.0
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.7"
-      - name: Build debug APK
-        run: gradle -p android --no-daemon assembleParentDebug assembleChildDebug -PsdcApiUrl=https://sdc-consent-api-live.onrender.com -PsdcWebUrl=https://sdc-consent-website.onrender.com
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: sdc-parent-and-child-debug
-          path: android/app/build/outputs/apk/*/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
+      - name: Clone repository without external Actions
+        run: |
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" source
+
+      - name: Build Parent and Child APKs
+        run: |
+          set -euo pipefail
+          export JAVA_HOME=/usr/lib/jvm/temurin-17-jdk-amd64
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          java -version
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle-8.7-bin.zip
+          unzip -q /tmp/gradle-8.7-bin.zip -d /tmp
+          /tmp/gradle-8.7/bin/gradle -p source/android --no-daemon assembleParentDebug assembleChildDebug -PsdcApiUrl=https://sdc-consent-api-live.onrender.com -PsdcWebUrl=https://sdc-consent-website.onrender.com
+          mkdir -p "$GITHUB_WORKSPACE/sdc-apks"
+          PARENT_APK="$(find source/android/app/build/outputs/apk/parent/debug -type f -name '*.apk' -print -quit)"
+          CHILD_APK="$(find source/android/app/build/outputs/apk/child/debug -type f -name '*.apk' -print -quit)"
+          test -n "$PARENT_APK"
+          test -n "$CHILD_APK"
+          cp "$PARENT_APK" "$GITHUB_WORKSPACE/sdc-apks/SDC-Parent-debug.apk"
+          cp "$CHILD_APK" "$GITHUB_WORKSPACE/sdc-apks/SDC-Child-debug.apk"
+
+      - name: Publish APKs as a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "sdc-debug-${GITHUB_RUN_NUMBER}" "$GITHUB_WORKSPACE/sdc-apks/SDC-Parent-debug.apk" "$GITHUB_WORKSPACE/sdc-apks/SDC-Child-debug.apk" --repo "$GITHUB_REPOSITORY" --title "SDC Debug APK build #${GITHUB_RUN_NUMBER}" --notes "Debug APKs built by the repository's shell-only workflow."
