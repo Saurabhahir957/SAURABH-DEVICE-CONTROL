@@ -602,7 +602,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Automatically share one daily total", style = MaterialTheme.typography.titleSmall)
-                        Text("Optional · only total minutes, no app names or activity details.", style = MaterialTheme.typography.bodySmall)
+                        Text("Optional · uploads the daily total immediately, then refreshes it about every 15 minutes. No app names or activity details.", style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(
                         checked = dailyAutoShare,
