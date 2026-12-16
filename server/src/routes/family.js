@@ -33,65 +33,37 @@ r.post('/invites', wrap(async (req, res) => {
 // Child account accepts. Parent and child must be different authenticated users.
 r.post('/accept', wrap(async (req, res) => {
   const { token } = z.object({ token: z.string().min(40).max(60) }).parse(req.body);
-  const tokenHash = hash(token);
-  const now = new Date().toISOString();
-  const { data: invite, error: lookupError } = await db.from('family_invites')
-    .select('id,parent_user_id,expires_at,claimed_at,child_user_id')
-    .eq('token_hash', tokenHash).maybeSingle();
-  if (lookupError) throw lookupError;
-  if (!invite) throw new HttpError(410, 'Family invitation is invalid, expired, or already used');
-  // If the first acceptance succeeded but the app lost the response, let the same
-  // child retry safely instead of reporting a used invitation.
-  if (invite.claimed_at) {
-    if (invite.child_user_id === req.user.id) {
-      const { data: priorLink, error: priorLinkError } = await db.from('family_links').select('id,status,accepted_at')
-        .eq('parent_user_id', invite.parent_user_id).eq('child_user_id', req.user.id).maybeSingle();
-      if (priorLinkError) throw priorLinkError;
-      if (priorLink?.status === 'active') {
-        return res.status(200).json({ id: priorLink.id, status: priorLink.status, accepted_at: priorLink.accepted_at });
-      }
+  // Invitation claim and family-link creation are one database transaction.
+  // The RPC locks the invite and serializes links for this Parent/Child pair.
+  const { data: link, error } = await db.rpc('accept_family_invite', {
+    p_token_hash: hash(token),
+    p_child_user_id: req.user.id
+  });
+  if (error) {
+    const reason = String(error.message || '');
+    if (reason.includes('INVITE_EXPIRED')) {
+      throw new HttpError(410, 'Family invitation has expired. Ask the parent to create a new one.');
     }
-    throw new HttpError(410, 'Family invitation is invalid, expired, or already used');
-  }
-  if (new Date(invite.expires_at).getTime() <= Date.now()) {
-    throw new HttpError(410, 'Family invitation has expired. Ask the parent to create a new one.');
-  }
-  if (invite.parent_user_id === req.user.id) throw new HttpError(400, 'Use a separate child account to accept this invitation');
-
-  const { data: claimed, error: claimError } = await db.from('family_invites')
-    .update({ claimed_at: now, child_user_id: req.user.id })
-    .eq('id', invite.id).is('claimed_at', null).gt('expires_at', now)
-    .select('id,parent_user_id').maybeSingle();
-  if (claimError) throw claimError;
-  if (!claimed) throw new HttpError(410, 'Family invitation was already used or expired');
-
-  const { data: existing, error: existingError } = await db.from('family_links').select('*')
-    .eq('parent_user_id', claimed.parent_user_id).eq('child_user_id', req.user.id).maybeSingle();
-  if (existingError) throw existingError;
-  let link = existing;
-  if (existing?.status === 'revoked') {
-    const { data, error } = await db.from('family_links').update({
-      status: 'active', accepted_at: now, revoked_at: null
-    }).eq('id', existing.id).select().single();
-    if (error) throw error;
-    link = data;
-  } else if (!existing) {
-    const { data, error } = await db.from('family_links').insert({
-      parent_user_id: claimed.parent_user_id, child_user_id: req.user.id, status: 'active'
-    }).select().single();
-    if (error) {
-      // Do not burn the one-time invite if link creation failed.
-      await db.from('family_invites').update({ claimed_at: null, child_user_id: null })
-        .eq('id', invite.id).eq('child_user_id', req.user.id);
-      throw error;
+    if (reason.includes('INVITE_SELF_ACCEPT')) {
+      throw new HttpError(400, 'Use a separate child account to accept this invitation');
     }
-    link = data;
+    if (reason.includes('INVITE_INVALID')) {
+      throw new HttpError(410, 'Family invitation is invalid, expired, or already used');
+    }
+    throw error;
   }
-  await notify(claimed.parent_user_id, 'Family link accepted', 'A child account accepted your SDC family invitation.');
-  await audit(req, 'family.invite_accepted', { family_link_id: link.id });
-  res.status(201).json({ id: link.id, status: link.status, accepted_at: link.accepted_at });
+  if (!link?.id || link.status !== 'active') {
+    throw new HttpError(500, 'Family connection could not be confirmed. Please refresh and try again.');
+  }
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json(link);
+  // The pairing transaction is committed. Notifications/audit must not make
+  // a successful pairing appear to fail if an optional side effect is down.
+  Promise.allSettled([
+    notify(link.parent_user_id, 'Family link accepted', 'A child account accepted your SDC family invitation.'),
+    audit(req, 'family.invite_accepted', { family_link_id: link.id })
+  ]);
 }));
-
 r.get('/links', wrap(async (req, res) => {
   const [asParent, asChild] = await Promise.all([
     db.from('family_links').select('id,child_user_id,status,created_at,accepted_at,revoked_at')
