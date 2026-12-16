@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import okhttp3.mockwebserver.MockWebServer
@@ -41,7 +43,11 @@ open class ScreenshotTest {
         while (t < ms) { Thread.sleep(40); rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); t += 100 }
     }
     private fun shot(name: String) = captureScreenRoboImage("build/screenshots/${name}_w$width.png")
-    private fun click(text: String) { rule.onNodeWithText(text, substring = true).performScrollTo().performClick(); settle() }
+    private fun click(text: String) {
+        try { rule.onNodeWithText(text, substring = true).performScrollTo().performClick() }
+        catch (e: AssertionError) { println("UI-TREE for '$text':\n" + rule.onRoot().printToString(maxDepth = 40)); throw e }
+        settle()
+    }
 
     @Test fun parentApp() {
         Store.access = null

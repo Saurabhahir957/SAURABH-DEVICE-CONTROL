@@ -34,7 +34,7 @@ jobs:
           curl -fsSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle-8.7-bin.zip
           unzip -q /tmp/gradle-8.7-bin.zip -d /tmp
           /tmp/gradle-8.7/bin/gradle -p source/android --no-daemon testParentDebugUnitTest --tests 'com.saurabh.sdc.*ScreenshotTest' \
-            || { find source/android/app/build/test-results -name '*.xml' -exec grep -l '<failure' {} + | xargs -r sed -n '1,120p'; exit 1; }
+            -i || { find source/android/app/build/test-results -name '*.xml' -exec grep -h -A60 'UI-TREE' {} + | head -150; touch "$GITHUB_WORKSPACE/failed"; }
           cd source/android/app/build/screenshots && ls -la && zip -q "$GITHUB_WORKSPACE/sdc-ui-screenshots.zip" *.png
 
       - name: Publish screenshots
@@ -44,3 +44,4 @@ jobs:
           gh release create "ui-screenshots-${GITHUB_RUN_NUMBER}" "$GITHUB_WORKSPACE/sdc-ui-screenshots.zip" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease --title "UI screenshots #${GITHUB_RUN_NUMBER} (${GITHUB_REF_NAME})" \
             --notes "Screens rendered with sample data by the Android UI Screenshots workflow."
+          test ! -f "$GITHUB_WORKSPACE/failed"
