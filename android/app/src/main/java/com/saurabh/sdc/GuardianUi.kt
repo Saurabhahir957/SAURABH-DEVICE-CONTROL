@@ -73,7 +73,7 @@ fun ChildGuardianSection(deviceId: String, activeLinks: Int) {
         if (policy.strict) {
             RuleLine("Daily limit", policy.dailyLimitMinutes?.let { Fmt.minutes(it) + if (policy.extraMinutes > 0) " (+${policy.extraMinutes} min extra today)" else "" } ?: "No limit")
             RuleLine("Bedtime", policy.bedtimes.joinToString { "${it.first}–${it.second}" }.ifBlank { "Not set" })
-            RuleLine("Blocked apps", if (policy.blocked.isEmpty()) "None" else policy.blocked.joinToString { Guardian.label(context, it) })
+            RuleLine("Blocked apps", if (policy.blocked.isEmpty()) "None" else policy.blocked.joinToString("\n") { Guardian.label(context, it) })
             Spacer(Modifier.height(6.dp))
             Text("What your parent can see", style = MaterialTheme.typography.titleSmall)
             Text("• Which apps you use and for how long\n• The apps installed on this phone\n" +
@@ -128,7 +128,7 @@ internal fun RuleLine(name: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.width(10.dp))
-        Text(value, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Premium.Blue, textAlign = TextAlign.End)
+        Text(value, modifier = Modifier.widthIn(max = 170.dp), style = MaterialTheme.typography.bodySmall, color = Premium.Blue, textAlign = TextAlign.End)
     }
 }
 

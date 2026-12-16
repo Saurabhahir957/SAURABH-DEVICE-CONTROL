@@ -58,9 +58,9 @@ internal fun BlockScreen(reason: String, label: String, onHome: () -> Unit) {
         if (reason != "blocked") {
             Text("Ask for more time", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(15, 30, 60).forEach { minutes ->
-                    OutlinedButton(enabled = !busy, onClick = {
+                    OutlinedButton(enabled = !busy, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp), onClick = {
                         val deviceId = Store.deviceId ?: return@OutlinedButton
                         busy = true
                         scope.launch {
@@ -70,7 +70,7 @@ internal fun BlockScreen(reason: String, label: String, onHome: () -> Unit) {
                             } catch (e: Exception) { e.message ?: "Could not send the request" }
                             busy = false
                         }
-                    }) { Text("+$minutes min") }
+                    }) { Text("+$minutes min", maxLines = 1) }
                 }
             }
             Spacer(Modifier.height(16.dp))

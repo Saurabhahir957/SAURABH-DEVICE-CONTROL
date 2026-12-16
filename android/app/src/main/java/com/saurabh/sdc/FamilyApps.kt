@@ -16,7 +16,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.rememberLauncherForActivityResult
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -55,7 +57,7 @@ import java.util.Date
 import java.util.Locale
 
 private val AppBg = Premium.Ink
-private val AppPanel = Premium.Glass
+private val AppPanel = Color(0xFFF4F6F9)
 private val AppBlue = Premium.Blue
 
 private suspend fun <T> onIo(block: () -> T): T = withContext(Dispatchers.IO) { block() }
@@ -242,7 +244,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         )
         PremiumSectionHeader("CONNECT", if (links.length() == 0) "Link your child's phone" else "Link another child",
             "Create a one-time QR code, then scan it in SDC Child Guardian on the child's phone.")
-        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true; message = ""
@@ -279,7 +281,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         for (i in 0 until links.length()) {
             val link = links.optJSONObject(i) ?: JSONObject()
             val id = link.optString("id")
-            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Child " + (i + 1) + " · account " + link.optString("child_user_id").take(8), style = MaterialTheme.typography.titleMedium)
                     Text(Fmt.label(link.optString("status")) + " · linked " + Fmt.time(link.optString("accepted_at")), color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
@@ -298,7 +300,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
             if (devices.length() == 0) Text("No phone registered yet. Ask your child to tap Register this phone in SDC Child Guardian.", color = Premium.Muted)
             for (i in 0 until devices.length()) {
                 val d = devices.optJSONObject(i) ?: JSONObject()
-                Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+                Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(d.optString("name"), style = MaterialTheme.typography.titleMedium)
                         Text(d.optString("manufacturer").replaceFirstChar { it.uppercase() } + " " + d.optString("model") + " · Android " + d.optString("os_version"), color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
@@ -347,7 +349,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         if (notifications.length() == 0) Text("No notifications yet.", color = Premium.Muted)
         for (i in 0 until notifications.length()) {
             val n = notifications.optJSONObject(i) ?: JSONObject()
-            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(n.optString("title"), style = MaterialTheme.typography.titleSmall)
                     Text(n.optString("body"), style = MaterialTheme.typography.bodyMedium)
@@ -362,7 +364,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
             }
         }
         if (showSettings) {
-            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Account and security", style = MaterialTheme.typography.titleMedium)
                     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
@@ -462,7 +464,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             role = "CHILD COMPANION",
             headline = if (strict) "Your parent's rules are on" else "Your phone, your family",
             subtitle = if (strict) "Everything your parent can see and control is listed on this screen." else "See your family connection and choose what this phone shares.",
-            firstLabel = "Family connections",
+            firstLabel = "Parents linked",
             firstValue = activeLinks.toString(),
             secondLabel = "Device registered",
             secondValue = if (deviceId.isBlank()) "No" else "Yes"
@@ -477,7 +479,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             PremiumFeatureTile("Messages & photos", "Never shared", "✕", Modifier.weight(1f))
         }
         ChildGuardianSection(deviceId, activeLinks)
-        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PremiumSectionHeader("FAMILY LINK", if (activeLinks > 0) "Connected to $activeLinks parent" + (if (activeLinks > 1) "s" else "") else "Connect to a parent",
                     if (activeLinks > 0) "To add another parent, scan their QR code." else "Scan the QR code shown in your parent's SDC Parent app.")
@@ -524,7 +526,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             }
         }
 
-        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PremiumSectionHeader("DEVICE", "This phone", if (deviceId.isBlank()) "Register this phone so your parent's rules can apply to it." else "")
                 Text(if (deviceId.isBlank()) "Not registered yet." else "Registered · ID " + deviceId.take(8), color = if (deviceId.isBlank()) Premium.Warn else Premium.Good)
@@ -549,10 +551,11 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             }
         }
 
-        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+        // The optional daily total is redundant while strict mode already shares app usage.
+        if (!strict) {
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PremiumSectionHeader("OPTIONAL", "Share a daily total", "One number of minutes per day. No app names, websites, messages or photos.")
-                if (strict) Text("Strict mode already shares app usage with your parent. This option is only for when strict mode is off.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
                 RuleLine("Your choice", if (screenTimeConsent) "Allowed" else "Not allowed")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
@@ -569,7 +572,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                                 finally { busy = false }
                             }
                         }
-                    ) { Text("Allow") }
+                    ) { Text("Allow", maxLines = 1) }
                     OutlinedButton(
                         enabled = !busy && deviceId.isNotBlank() && screenTimeConsent,
                         modifier = Modifier.weight(1f),
@@ -586,7 +589,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                                 finally { busy = false }
                             }
                         }
-                    ) { Text("Stop sharing") }
+                    ) { Text("Stop sharing", maxLines = 1) }
                 }
                 if (deviceId.isBlank()) Text("Register this phone first.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
                 else if (activeLinks == 0) Text("Connect to a parent first.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
@@ -594,7 +597,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             }
         }
 
-        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PremiumSectionHeader("SCREEN TIME", "Send your daily total")
                 RuleLine("Usage access", if (usageAccess) "On" else "Off")
@@ -637,7 +640,8 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             }
         }
 
-        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PremiumSectionHeader("SUPPORT", "Check in or get help", if (activeLinks == 0) "Connect to a parent to use these." else "Your parent gets a notification.")
                 Button(enabled = activeLinks > 0 && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -663,7 +667,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
         for (i in 0 until childLinks.length()) {
             val link = childLinks.optJSONObject(i) ?: JSONObject()
             val id = link.optString("id")
-            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Parent " + (i + 1) + " · account " + link.optString("parent_user_id").take(8), style = MaterialTheme.typography.titleMedium)
                     Text(Fmt.label(link.optString("status")) + " · linked " + Fmt.time(link.optString("accepted_at")), color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
@@ -734,7 +738,7 @@ private fun DeleteAccountDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm:
 
 @Composable
 private fun FeatureLine(name: String, status: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
+    Card(colors = CardDefaults.cardColors(containerColor = AppPanel), border = BorderStroke(1.dp, Premium.Edge), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.width(10.dp))

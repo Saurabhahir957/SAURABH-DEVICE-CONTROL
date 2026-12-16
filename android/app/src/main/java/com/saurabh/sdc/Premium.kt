@@ -33,6 +33,9 @@ object Premium {
     val Warn = Color(0xFF9A5B00)
 }
 
+/** Small spaced capitals used above section titles. */
+val EyebrowStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+
 private val PremiumTypography = Typography(
     headlineLarge = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.0).sp, lineHeight = 39.sp),
     headlineMedium = TextStyle(fontSize = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp, lineHeight = 35.sp),
@@ -43,7 +46,7 @@ private val PremiumTypography = Typography(
     bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 23.sp),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
     bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
+    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp),
     labelMedium = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.7.sp),
     labelSmall = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
 )
@@ -94,7 +97,7 @@ fun PremiumCard(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 fun PremiumEyebrow(text: String) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelLarge, color = Premium.Blue)
+    Text(text.uppercase(), style = EyebrowStyle, color = Premium.Blue)
 }
 
 @Composable
@@ -129,7 +132,7 @@ fun PremiumPrimaryButton(text: String, enabled: Boolean = true, onClick: () -> U
         ),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp, pressedElevation = 0.dp)
     ) {
-        Text(text, fontWeight = FontWeight.Bold, letterSpacing = 0.15.sp)
+        Text(text, fontWeight = FontWeight.Bold, letterSpacing = 0.15.sp, maxLines = 1)
     }
 }
 
@@ -189,7 +192,7 @@ fun PremiumDashboardHeader(
                         Text("  SECURE SPACE  ", Modifier.padding(vertical = 7.dp), color = Color(0xFF8DE5C3), style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                Text(role.uppercase(), color = Color(0xFF7BD7F8), style = MaterialTheme.typography.labelLarge)
+                Text(role.uppercase(), color = Color(0xFF7BD7F8), style = EyebrowStyle)
                 Text(headline, color = Color.White, style = MaterialTheme.typography.headlineSmall)
                 Text(subtitle, color = Color(0xFFD4DFEA), style = MaterialTheme.typography.bodyMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
