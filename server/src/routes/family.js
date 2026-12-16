@@ -160,8 +160,58 @@ r.get('/links/:id/devices', wrap(async (req, res) => {
   const consents = ids.length ? await db.from('family_screen_time_consents')
     .select('device_id,status,updated_at').in('device_id', ids) : { data: [], error: null };
   if (consents.error) throw consents.error;
+  const resourceConsents = ids.length ? await db.from('family_resource_consents')
+    .select('device_id,resource,status,updated_at').in('device_id', ids).order('resource') : { data: [], error: null };
+  if (resourceConsents.error) throw resourceConsents.error;
   res.set('Cache-Control', 'no-store');
-  res.json({ devices: devices || [], permissions, screen_time_consents: consents.data || [] });
+  res.json({ devices: devices || [], permissions, screen_time_consents: consents.data || [], resource_consents: resourceConsents.data || [] });
+}));
+
+// Child-controlled consent for optional sharing categories. This records permission only;
+// it does not start camera, contacts, gallery or screen capture by itself.
+const resourceSchema = z.enum(['camera', 'contacts', 'gallery', 'screen_sharing']);
+r.get('/resource-consents', wrap(async (req, res) => {
+  const deviceId = z.string().uuid().parse(req.query.device_id);
+  const { data: device, error: deviceError } = await db.from('devices').select('id')
+    .eq('id', deviceId).eq('user_id', req.user.id).is('revoked_at', null).maybeSingle();
+  if (deviceError) throw deviceError;
+  if (!device) throw new HttpError(404, 'Your registered device was not found');
+  const { data, error } = await db.from('family_resource_consents')
+    .select('device_id,resource,status,updated_at').eq('device_id', deviceId)
+    .eq('child_user_id', req.user.id).order('resource');
+  if (error) throw error;
+  res.set('Cache-Control', 'no-store');
+  res.json(data || []);
+}));
+
+r.post('/resource-consents', wrap(async (req, res) => {
+  const body = z.object({
+    device_id: z.string().uuid(),
+    resource: resourceSchema,
+    status: z.enum(['granted', 'denied'])
+  }).parse(req.body);
+  const { data: device, error: deviceError } = await db.from('devices').select('id')
+    .eq('id', body.device_id).eq('user_id', req.user.id).is('revoked_at', null).maybeSingle();
+  if (deviceError) throw deviceError;
+  if (!device) throw new HttpError(404, 'Your registered device was not found');
+  if (body.status === 'granted') {
+    const { data: links, error: linksError } = await db.from('family_links').select('id')
+      .eq('child_user_id', req.user.id).eq('status', 'active');
+    if (linksError) throw linksError;
+    if (!links?.length) throw new HttpError(409, 'Connect to a parent before allowing sharing');
+  }
+  const now = new Date().toISOString();
+  const { data, error } = await db.from('family_resource_consents').upsert({
+    device_id: body.device_id, child_user_id: req.user.id,
+    resource: body.resource, status: body.status, updated_at: now
+  }, { onConflict: 'device_id,resource' })
+    .select('device_id,resource,status,updated_at').single();
+  if (error) throw error;
+  await audit(req, 'family.resource_consent_changed', {
+    device_id: body.device_id, resource: body.resource, status: body.status
+  });
+  res.set('Cache-Control', 'no-store');
+  res.json(data);
 }));
 
 r.get('/links/:id/screen-time', wrap(async (req, res) => {
