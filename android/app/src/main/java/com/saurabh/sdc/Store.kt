@@ -10,6 +10,8 @@ object Store {
         val k = MasterKey.Builder(c).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
         p = EncryptedSharedPreferences.create(c, "sdc_secure", k, EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV, EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
     }
+    /** Used by screenshot tests, where the Android Keystore is not available. */
+    internal fun initWith(prefs: SharedPreferences) { p = prefs }
     private fun s(k: String) = p.getString(k, null)
     private fun put(k: String, v: String?) = p.edit().apply { if (v == null) remove(k) else putString(k, v) }.apply()
     var ownerToken: String? get() = s("owner_token"); set(v) = put("owner_token", v)
@@ -23,5 +25,7 @@ object Store {
     var guardianPolicy: String? get() = s("guardian_policy"); set(v) = put("guardian_policy", v)
     var guardianProtection: String? get() = s("guardian_protection"); set(v) = put("guardian_protection", v)
     var guardianInstalledAt: Long get() = p.getLong("guardian_installed_at", 0L); set(v) { p.edit().putLong("guardian_installed_at", v).apply() }
+    var email: String? get() = s("email"); set(v) = put("email", v)
+    var welcomed: Boolean get() = p.getBoolean("welcomed", false); set(v) { p.edit().putBoolean("welcomed", v).apply() }
     fun clearAll() { p.edit().clear().apply() }
 }

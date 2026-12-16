@@ -13,7 +13,7 @@ object FamilyApi {
     private val jsonType = "application/json".toMediaType()
 
     private fun raw(method: String, path: String, body: JSONObject? = null, token: String? = Store.access): Pair<Int, String> {
-        val builder = Request.Builder().url(BuildConfig.API_URL + path)
+        val builder = Request.Builder().url(Env.apiUrl + path)
         if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
         builder.method(method, if (method == "GET") null else (body?.toString() ?: "{}").toRequestBody(jsonType))
         client.newCall(builder.build()).execute().use { response ->

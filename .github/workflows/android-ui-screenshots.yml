@@ -1,0 +1,47 @@
+name: Android UI Screenshots
+
+on:
+  push:
+    branches: ['fix/**', 'feature/**']
+    paths:
+      - "android/**"
+      - ".github/workflows/android-ui-screenshots.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - name: Clone repository without external Actions
+        run: |
+          git init -q source
+          git -C source fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_REF"
+          git -C source checkout -q FETCH_HEAD
+
+      - name: Render every screen with sample data
+        run: |
+          set -euo pipefail
+          export JAVA_HOME=/usr/lib/jvm/temurin-17-jdk-amd64
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          set +o pipefail
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          set -o pipefail
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle-8.7-bin.zip
+          unzip -q /tmp/gradle-8.7-bin.zip -d /tmp
+          /tmp/gradle-8.7/bin/gradle -p source/android --no-daemon testParentDebugUnitTest --tests 'com.saurabh.sdc.*ScreenshotTest' \
+            -i || { find source/android/app/build/test-results -name '*.xml' -exec grep -h -A60 'UI-TREE' {} + | head -150; touch "$GITHUB_WORKSPACE/failed"; }
+          cd source/android/app/build/screenshots && ls -la && zip -q "$GITHUB_WORKSPACE/sdc-ui-screenshots.zip" *.png
+
+      - name: Publish screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ui-screenshots-${GITHUB_RUN_NUMBER}" "$GITHUB_WORKSPACE/sdc-ui-screenshots.zip" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "UI screenshots #${GITHUB_RUN_NUMBER} (${GITHUB_REF_NAME})" \
+            --notes "Screens rendered with sample data by the Android UI Screenshots workflow."
+          test ! -f "$GITHUB_WORKSPACE/failed"

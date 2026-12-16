@@ -10,7 +10,7 @@ object Api {
     private val JSON = "application/json".toMediaType()
     private fun exec(method: String, path: String, body: JSONObject? = null, auth: Boolean = true): String {
         fun go(): Pair<Int, String> {
-            val b = Request.Builder().url(BuildConfig.API_URL + path)
+            val b = Request.Builder().url(Env.apiUrl + path)
             if (auth) (Store.ownerToken ?: Store.access)?.let { b.header("Authorization", "Bearer $it") }
             b.method(method, if (method == "GET") null else (body?.toString() ?: "{}").toRequestBody(JSON))
             http.newCall(b.build()).execute().use { r -> return r.code to (r.body?.string() ?: "") }
