@@ -12,26 +12,34 @@ permissions:
 jobs:
   server:
     runs-on: ubuntu-22.04
-    defaults:
-      run:
-        working-directory: server
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npm install
-      - run: npm test
+      - name: Clone repository without external Actions
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            git clone --depth 1 --branch "$GITHUB_HEAD_REF" "https://github.com/$GITHUB_REPOSITORY.git" source
+          else
+            git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" source
+          fi
+      - name: Test API
+        run: |
+          cd source/server
+          node --version
+          npm install
+          npm test
 
   web:
     runs-on: ubuntu-22.04
-    defaults:
-      run:
-        working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npm install
-      - run: npm run build
+      - name: Clone repository without external Actions
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            git clone --depth 1 --branch "$GITHUB_HEAD_REF" "https://github.com/$GITHUB_REPOSITORY.git" source
+          else
+            git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" source
+          fi
+      - name: Build website
+        run: |
+          cd source/web
+          node --version
+          npm install
+          npm run build
