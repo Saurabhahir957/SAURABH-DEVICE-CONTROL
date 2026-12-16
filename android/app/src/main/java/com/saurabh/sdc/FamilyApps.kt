@@ -227,6 +227,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                 try {
                     val result = onIo { FamilyApi.devices(activeId) }
                     devices = result.optJSONArray("devices") ?: JSONArray()
+                    resourceConsents = result.optJSONArray("resource_consents") ?: JSONArray()
                 } catch (_: Exception) {
                     // Keep the last successful status visible during temporary network loss.
                 }
