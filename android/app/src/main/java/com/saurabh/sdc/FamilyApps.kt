@@ -83,7 +83,7 @@ fun ChildFamilyApp() {
     AnimatedContent(targetState = screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "child-app-navigation") { target ->
         when (target) {
             0 -> AuthPanel("SDC Child Guardian", onAuthenticated = { authenticated = true; welcomed = false })
-            1 -> PremiumWelcomeScreen("CHILD COMPANION", "Your device. Your choices.", "Review family connections, manage your permissions and choose what information you share.", onContinue = { welcomed = true })
+            1 -> PremiumWelcomeScreen("CHILD COMPANION", "Your device and your family's rules.", "See your parent's rules, what is shared with your parent, and your family connections.", onContinue = { welcomed = true })
             else -> ChildDashboard(onLogout = { DailyScreenTimeSync.disable(context); DeviceStatusSync.disable(context); FamilyApi.logout(); authenticated = false; welcomed = false })
         }
     }
@@ -301,6 +301,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         }
 
         if (selectedLink.isNotBlank()) {
+            ParentGuardianPanel(selectedLink)
             PremiumSectionHeader("DEVICE OVERVIEW", "Child device details", "Only information shared by the linked child account appears here.")
             if (devices.length() == 0) Text("No device registered on this child account.")
             for (i in 0 until devices.length()) {
@@ -455,12 +456,13 @@ private fun ChildDashboard(onLogout: () -> Unit) {
         PremiumSectionHeader("QUICK OVERVIEW", "Device features", "Each feature has its own status card. Unavailable features are clearly marked.")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PremiumFeatureTile("Battery", "Automatic status sync", "🔋", Modifier.weight(1f))
-            PremiumFeatureTile("Location", "Not available in this build", "⌖", Modifier.weight(1f))
+            PremiumFeatureTile("Location", if (Guardian.isStrict() && Guardian.cachedPolicy().locationEnabled) "Shared with parent" else "Not shared", "⌖", Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PremiumFeatureTile("Gallery", "Not available in this build", "▧", Modifier.weight(1f))
             PremiumFeatureTile("Camera", "Not available in this build", "◎", Modifier.weight(1f))
         }
+        ChildGuardianSection(deviceId, activeLinks)
         PremiumSectionHeader("YOUR SPACE", "Device & sharing controls", "Your device, your permissions and your decisions.")
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -532,6 +534,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                             deviceId = registered.optString("id"); Store.deviceId = deviceId
                             onIo { FamilyApi.heartbeat(deviceId, Perms.deviceInfo(context)) }
                             DeviceStatusSync.enable(context)
+                            GuardianService.start(context, syncNow = true)
                             message = "This phone is registered. Basic device status will sync automatically."
                             refreshLinks()
                         } catch (e: Exception) { message = e.message ?: "Device registration failed" }
@@ -654,11 +657,13 @@ private fun ChildDashboard(onLogout: () -> Unit) {
         PremiumSectionHeader("TRANSPARENCY", "Feature availability", "See what this app version does and does not share.")
         FeatureLine("Device status and battery", if (deviceId.isNotBlank()) "Available · update is manual in this build" else "Not registered")
         FeatureLine("Screen-time", if (usageAccess) "Usage Access enabled · share only when you choose" else "Permission not enabled")
-        FeatureLine("Location sharing", "Not included in this release")
+        FeatureLine("Strict parent rules", if (Guardian.isStrict()) "On · see Parent rules above" else "Off")
+        FeatureLine("App usage and installed apps", if (Guardian.isStrict()) "Shared with parent while strict mode is on" else "Not shared")
+        FeatureLine("Location sharing", if (Guardian.isStrict() && Guardian.cachedPolicy().locationEnabled) "Shared with parent while strict mode is on" else "Not shared")
         FeatureLine("Camera and screen sessions", "Not included in this release")
         FeatureLine("Photos and files", "Not included in this release")
         FeatureLine("Call activity", "Not collected")
-        Text("No camera, microphone, location or gallery data is collected by this build. Android permission prompts cannot be bypassed.")
+        Text("SDC never collects messages, keystrokes, screenshots, photos, camera or microphone. Android permission prompts cannot be bypassed.")
         PremiumSectionHeader("FAMILY", "Your family links", "Review or end a connection at any time.")
         if (childLinks.length() == 0) Text("No parent or guardian linked.")
         for (i in 0 until childLinks.length()) {
@@ -676,7 +681,10 @@ private fun ChildDashboard(onLogout: () -> Unit) {
         }
         TextButton(onClick = { refreshLinks() }) { Text("Refresh family status") }
         TextButton(onClick = { showDeleteDialog = true }) { Text("Delete account and data", color = MaterialTheme.colorScheme.error) }
-        TextButton(onClick = onLogout) { Text("Sign out") }
+        TextButton(onClick = {
+            if (Guardian.isStrict()) message = "Strict mode is on. Ask your parent to turn it off before signing out."
+            else { context.stopService(Intent(context, GuardianService::class.java)); onLogout() }
+        }) { Text(if (Guardian.isStrict()) "Sign out (locked by strict mode)" else "Sign out") }
         if (message.isNotBlank()) Text(message, color = AppBlue)
     }
     if (showDeleteDialog) DeleteAccountDialog(
@@ -685,7 +693,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
         onConfirm = {
             busy = true
             scope.launch {
-                try { onIo { FamilyApi.deleteAccount() }; onLogout() }
+                try { onIo { FamilyApi.deleteAccount() }; context.stopService(Intent(context, GuardianService::class.java)); onLogout() }
                 catch (e: Exception) { message = e.message ?: "Account deletion failed" }
                 finally { busy = false; showDeleteDialog = false }
             }

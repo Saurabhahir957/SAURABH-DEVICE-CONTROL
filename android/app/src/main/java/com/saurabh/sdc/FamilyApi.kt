@@ -65,6 +65,19 @@ object FamilyApi {
         "POST", "/family/screen-time-consent",
         JSONObject().put("device_id", deviceId).put("status", if (allowed) "granted" else "denied")
     )
+    // ---- Strict guardian controls ----
+    fun guardianPolicy(linkId: String) = obj("GET", "/guardian/links/$linkId/policy")
+    fun saveGuardianPolicy(linkId: String, policy: JSONObject) = JSONObject(call("PUT", "/guardian/links/$linkId/policy", policy))
+    fun guardianOverview(linkId: String) = obj("GET", "/guardian/links/$linkId/overview")
+    fun sendGuardianCommand(linkId: String, type: String) = obj("POST", "/guardian/links/$linkId/commands", JSONObject().put("type", type))
+    fun decideTimeRequest(id: String, approve: Boolean) = obj("POST", "/guardian/time-requests/$id/decide", JSONObject().put("approve", approve))
+    fun myGuardianPolicy(deviceId: String, date: String) = obj("GET", "/guardian/my-policy?device_id=$deviceId&date=$date")
+    fun guardianReport(report: JSONObject) { call("POST", "/guardian/report", report) }
+    fun ackGuardianCommand(id: String, done: Boolean, result: String) { call("POST", "/guardian/commands/$id/ack", JSONObject().put("status", if (done) "done" else "failed").put("result", result.take(200))) }
+    fun requestExtraTime(deviceId: String, date: String, minutes: Int, reason: String) = obj("POST", "/guardian/time-requests",
+        JSONObject().put("device_id", deviceId).put("for_date", date).put("minutes", minutes).apply { if (reason.isNotBlank()) put("reason", reason.take(140)) })
+    fun reportTamper(deviceId: String?, event: String, details: String = "") { call("POST", "/guardian/tamper",
+        JSONObject().put("event", event).apply { if (deviceId != null) put("device_id", deviceId); if (details.isNotBlank()) put("details", details.take(200)) }) }
     fun notifications() = JSONArray(call("GET", "/me/notifications"))
     fun markNotificationRead(id: String) { call("POST", "/me/notifications/$id/read") }
     fun profile() = obj("GET", "/me")
@@ -73,6 +86,7 @@ object FamilyApi {
     fun logout() {
         Store.access = null; Store.refresh = null; Store.ownerToken = null
         Store.deviceId = null; Store.reported = null
+        Store.guardianPolicy = null; Store.guardianProtection = null
         Ui.authed = false; Ui.deviceId = null
     }
 }

@@ -1,7 +1,5 @@
-# Test report (honest status, 14 Dec 2026)
-**Executed and passed:** `server/test/security.test.js`: 5/5 (token generation + hashing, online window, MIME allow-list, file-name sanitising, password policy) via `node --test`. Syntax checks on all server JS and all web JSX files.
-**Executed, not a test:** Kotlin files brace-balance check only.
-**NOT executed (no network/SDK/credentials in the authoring environment):** `npm install`, web build, Android build, SQL migration, any call to a live Supabase.
-**NOT written yet:** API integration tests (auth, authorization, pairing replay/expiry, upload authorization, session lifecycle), RLS cross-user tests, web UI tests, Android instrumented tests (permission denial/revocation, sync, network loss), security tests (unauthorized admin, expired tokens, unauthorized media).
-CI (`.github/workflows`) runs the server tests and web build on every push; nothing is "passed" until a run is green.
-**Acceptance criteria:** none can be confirmed until the stack is deployed and tested; live camera/audio streaming to the admin is not built.
+# Test report (16 Dec 2026)
+**Automated, passing in CI:** `server/test/*.test.js` – 16 tests (token generation and hashing, online window, MIME allow-list, file-name sanitising, password policy, strict-rule merging, bedtime windows across midnight, app-usage validation). Website production build. Android Parent and Child debug APK builds.
+**Not yet automated:** API integration tests against a live Supabase (auth, pairing replay/expiry, family links, strict-mode lock-in, uploads, sessions), RLS cross-user tests, web UI tests, Android instrumented tests (blocking, limits, bedtime, device-owner restrictions, tamper alerts).
+**Manual checks still needed on a real phone:** blocking overlay on Android 10–15, device-owner provisioning (`docs/STRICT_MODE_SETUP.md`), background location after reboot, battery impact of the 2-second foreground check.
+**Not built:** live camera/audio streaming for assistance sessions.

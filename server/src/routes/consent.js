@@ -161,14 +161,17 @@ r.post('/:token/respond', wrap(async (req, res) => {
   const body = z.object({ decision: z.enum(['approved','denied']), approved: z.array(z.enum(capabilities)).max(4).optional(), device_context: z.object({ device_type: z.string().max(20), os: z.string().max(30), browser: z.string().max(30), language: z.string().max(20) }).optional() })
     .refine(v => v.decision === 'denied' || (v.approved?.length || 0) > 0, 'Select at least one permission to approve').parse(req.body);
   const tokenHash = hash(req.params.token);
-  const { data: current, error: lookupError } = await db.from('consent_requests').select('id,requested')
+  const { data: current, error: lookupError } = await db.from('consent_requests').select('id,requested,duration_minutes')
     .eq('token_hash', tokenHash).eq('status', 'pending').gt('expires_at', new Date().toISOString()).maybeSingle();
   if (lookupError) throw lookupError;
   if (!current) throw new HttpError(410, 'This consent link has expired or was already answered');
   const approved = body.decision === 'approved' ? [...new Set(body.approved || [])] : [];
+  const decidedAt = new Date();
   if (approved.some(value => !current.requested.includes(value))) throw new HttpError(400, 'A permission was not included in this request');
   const { data, error } = await db.from('consent_requests').update({
-    status: body.decision, approved, device_context: body.decision === 'approved' ? (body.device_context || null) : null, decided_at: new Date().toISOString()
+    status: body.decision, approved, device_context: body.decision === 'approved' ? (body.device_context || null) : null, decided_at: decidedAt.toISOString(),
+    // Approved access lasts the duration the person agreed to, starting now.
+    ...(body.decision === 'approved' ? { expires_at: new Date(decidedAt.getTime() + current.duration_minutes * 60_000).toISOString() } : {})
   }).eq('id', current.id).eq('status', 'pending')
     .gt('expires_at', new Date().toISOString()).select('id,status,approved').maybeSingle();
   if (error) throw error;
