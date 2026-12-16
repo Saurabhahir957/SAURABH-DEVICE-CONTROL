@@ -14,9 +14,8 @@ jobs:
   diagnostic:
     runs-on: ubuntu-22.04
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Confirm checkout and job start
+      - name: Clone public repository without checkout action
         run: |
-          echo "SDC isolated workflow started"
-          test -f README.md
+          git clone --depth 1 https://github.com/Saurabhahir957/SAURABH-DEVICE-CONTROL.git sdc
+          test -f sdc/.github/workflows/android-build.yml
+          echo "Repository clone succeeded"
