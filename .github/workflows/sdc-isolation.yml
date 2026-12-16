@@ -14,9 +14,5 @@ jobs:
   diagnostic:
     runs-on: ubuntu-22.04
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
       - name: Confirm workflow job starts
-        run: |
-          echo "SDC isolated workflow started"
-          echo "Commit: ${GITHUB_SHA}"
+        run: echo "SDC isolated workflow started"
