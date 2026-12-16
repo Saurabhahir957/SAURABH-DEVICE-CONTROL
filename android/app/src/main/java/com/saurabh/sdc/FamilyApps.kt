@@ -183,6 +183,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
     var devices by remember { mutableStateOf(JSONArray()) }
     var permissions by remember { mutableStateOf(JSONArray()) }
     var screenTimeConsents by remember { mutableStateOf(JSONArray()) }
+    var resourceConsents by remember { mutableStateOf(JSONArray()) }
     var reports by remember { mutableStateOf(JSONArray()) }
     var checkins by remember { mutableStateOf(JSONArray()) }
     var notifications by remember { mutableStateOf(JSONArray()) }
@@ -211,6 +212,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                 devices = result.optJSONArray("devices") ?: JSONArray()
                 permissions = result.optJSONArray("permissions") ?: JSONArray()
                 screenTimeConsents = result.optJSONArray("screen_time_consents") ?: JSONArray()
+                resourceConsents = result.optJSONArray("resource_consents") ?: JSONArray()
                 reports = onIo { FamilyApi.screenTime(id) }
                 checkins = onIo { FamilyApi.checkins(id) }
                 message = ""
@@ -307,7 +309,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                                     if (selectedLink == id) {
                                         selectedLink = ""
                                         devices = JSONArray(); permissions = JSONArray()
-                                        screenTimeConsents = JSONArray(); reports = JSONArray(); checkins = JSONArray()
+                                        screenTimeConsents = JSONArray(); resourceConsents = JSONArray(); reports = JSONArray(); checkins = JSONArray()
                                     }
                                     message = "Family link ended. Access has been revoked."
                                     loadLinks()
@@ -343,6 +345,12 @@ private fun ParentDashboard(onLogout: () -> Unit) {
             for (i in 0 until permissions.length()) {
                 val p = permissions.optJSONObject(i) ?: JSONObject()
                 Text(p.optString("permission") + ": " + p.optString("status") + " · " + p.optString("updated_at"))
+            }
+            Text("Optional resource-sharing approvals", style = MaterialTheme.typography.titleSmall)
+            if (resourceConsents.length() == 0) Text("No Camera, Contacts, Gallery or Screen Sharing approvals recorded.")
+            for (i in 0 until resourceConsents.length()) {
+                val consent = resourceConsents.optJSONObject(i) ?: JSONObject()
+                Text("Device " + consent.optString("device_id").take(8) + " · " + consent.optString("resource") + " · " + consent.optString("status") + " · " + consent.optString("updated_at"))
             }
             Text("Daily screen-time consent", style = MaterialTheme.typography.titleSmall)
             if (screenTimeConsents.length() == 0) Text("No child approval recorded yet.")
@@ -438,6 +446,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     var usageAccess by remember { mutableStateOf(UsageAccess.hasAccess(context)) }
     var dailyAutoShare by remember { mutableStateOf(Store.dailyScreenTimeSync) }
     var screenTimeConsent by remember { mutableStateOf(false) }
+    var resourceConsents by remember { mutableStateOf(JSONArray()) }
     var cloudNotice by remember { mutableStateOf("") }
     var cloudTagline by remember { mutableStateOf("") }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -459,6 +468,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                 usageAccess = UsageAccess.hasAccess(context)
                 dailyAutoShare = Store.dailyScreenTimeSync
                 screenTimeConsent = if (deviceId.isNotBlank()) onIo { FamilyApi.screenTimeConsent(deviceId).optString("status") == "granted" } else false
+                resourceConsents = if (deviceId.isNotBlank()) onIo { FamilyApi.resourceConsents(deviceId) } else JSONArray()
             } catch (e: Exception) { message = e.message ?: "Could not refresh family status" }
         }
     }
@@ -487,8 +497,8 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             PremiumFeatureTile("Location", "Not available in this build", "⌖", Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PremiumFeatureTile("Gallery", "Not available in this build", "▧", Modifier.weight(1f))
-            PremiumFeatureTile("Camera", "Not available in this build", "◎", Modifier.weight(1f))
+            PremiumFeatureTile("Gallery", "Consent control", "▧", Modifier.weight(1f))
+            PremiumFeatureTile("Camera", "Consent control", "◎", Modifier.weight(1f))
         }
         PremiumSectionHeader("YOUR SPACE", "Device & sharing controls", "Your device, your permissions and your decisions.")
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
@@ -575,6 +585,44 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PremiumSectionHeader("PRIVACY", "Permission centre", "You decide which optional information can be shared.")
                 Text("You decide what this phone shares. Your choice is saved to your account and shown on the linked parent's dashboard.")
+                Text("Camera, Contacts, Gallery and Screen Sharing", style = MaterialTheme.typography.titleMedium)
+                Text("These switches record your choice only. They do not activate the camera, read contacts, upload photos or start screen capture. Those features are not implemented in this app build.")
+                val shareResources = listOf(
+                    "camera" to "Camera session requests",
+                    "contacts" to "Contacts sharing",
+                    "gallery" to "Selected photo sharing",
+                    "screen_sharing" to "Screen sharing sessions"
+                )
+                for ((resource, label) in shareResources) {
+                    val allowed = (0 until resourceConsents.length()).any { index ->
+                        val row = resourceConsents.optJSONObject(index) ?: JSONObject()
+                        row.optString("resource") == resource && row.optString("status") == "granted"
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                            Text(if (allowed) "Consent approved" else "Not approved", style = MaterialTheme.typography.bodySmall, color = if (allowed) Premium.Good else Premium.Muted)
+                        }
+                        Switch(
+                            checked = allowed,
+                            enabled = !busy && deviceId.isNotBlank() && (allowed || activeLinks > 0),
+                            onCheckedChange = { enabled ->
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        onIo { FamilyApi.setResourceConsent(deviceId, resource, enabled) }
+                                        resourceConsents = onIo { FamilyApi.resourceConsents(deviceId) }
+                                        message = if (enabled) "$label approved. No capture or transfer starts automatically." else "$label consent revoked."
+                                    } catch (e: Exception) { message = e.message ?: "Could not update sharing consent." }
+                                    finally { busy = false }
+                                }
+                            }
+                        )
+                    }
+                }
+                if (deviceId.isBlank()) Text("Register this phone before changing resource-sharing preferences.", color = AppBlue)
+                else if (activeLinks == 0) Text("Connect to a parent before granting sharing approval. You can always revoke an existing approval.", color = AppBlue)
+                Text("You can revoke any approval at any time. Android system permission prompts and visible session controls will still be required when those features are implemented.", style = MaterialTheme.typography.bodySmall)
                 Text("Daily screen-time total", style = MaterialTheme.typography.titleMedium)
                 Text("Shares one total number of minutes per day only. It does not share app names, websites, messages, photos or activity details.")
                 Text("Approval: " + if (screenTimeConsent) "Allowed" else "Not allowed")
