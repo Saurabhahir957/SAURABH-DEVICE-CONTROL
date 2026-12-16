@@ -14,20 +14,16 @@ jobs:
   diagnostic:
     runs-on: ubuntu-22.04
     steps:
-      - name: Inspect preinstalled build tools
+      - name: Inspect runner paths and release tooling
         run: |
           set +e
-          echo "=== Java ==="
-          java -version
-          echo "=== Node ==="
-          node --version
-          npm --version
-          echo "=== Gradle ==="
-          gradle --version
-          echo "=== Android SDK ==="
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          command -v sdkmanager
-          command -v adb
-          echo "=== Disk ==="
-          df -h /
+          echo "=== Android SDK directories ==="
+          find "$ANDROID_HOME" -maxdepth 4 -type f -name sdkmanager 2>/dev/null
+          ls -la "$ANDROID_HOME/platforms" 2>/dev/null
+          ls -la "$ANDROID_HOME/build-tools" 2>/dev/null
+          echo "=== Java installations ==="
+          ls -la /usr/lib/jvm
+          echo "=== GitHub CLI ==="
+          gh --version
+          echo "=== Git ==="
+          git --version
