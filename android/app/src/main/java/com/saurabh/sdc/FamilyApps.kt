@@ -798,10 +798,22 @@ private object DailyScreenTimeSync {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
-        val request = PeriodicWorkRequestBuilder<DailyScreenTimeWorker>(24, TimeUnit.HOURS)
+        val work = WorkManager.getInstance(context)
+        // Send the first consented daily aggregate immediately; don't make the user
+        // wait for the first 24-hour periodic window.
+        val immediate = OneTimeWorkRequestBuilder<DailyScreenTimeWorker>()
             .setConstraints(constraints)
             .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        work.enqueueUniqueWork(
+            "${DAILY_SCREEN_TIME_WORK}-initial",
+            ExistingWorkPolicy.REPLACE,
+            immediate
+        )
+        // Refresh the daily aggregate periodically while sharing remains enabled.
+        val request = PeriodicWorkRequestBuilder<DailyScreenTimeWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(constraints)
+            .build()
+        work.enqueueUniquePeriodicWork(
             DAILY_SCREEN_TIME_WORK,
             ExistingPeriodicWorkPolicy.UPDATE,
             request
@@ -810,7 +822,10 @@ private object DailyScreenTimeSync {
 
     fun disable(context: Context) {
         Store.dailyScreenTimeSync = false
-        WorkManager.getInstance(context).cancelUniqueWork(DAILY_SCREEN_TIME_WORK)
+        WorkManager.getInstance(context).apply {
+            cancelUniqueWork(DAILY_SCREEN_TIME_WORK)
+            cancelUniqueWork("${DAILY_SCREEN_TIME_WORK}-initial")
+        }
     }
 }
 
@@ -828,6 +843,12 @@ class DailyScreenTimeWorker(
         if (!UsageAccess.hasAccess(applicationContext)) return Result.success()
 
         return try {
+            // Re-check the child's server-side choice before every upload.
+            val consent = FamilyApi.screenTimeConsent(deviceId).optString("status")
+            if (consent != "granted") {
+                DailyScreenTimeSync.disable(applicationContext)
+                return Result.success()
+            }
             val links = FamilyApi.links().optJSONArray("child_links") ?: JSONArray()
             val hasActiveParent = (0 until links.length()).any {
                 links.optJSONObject(it)?.optString("status") == "active"
