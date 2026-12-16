@@ -10,6 +10,8 @@ object Store {
         val k = MasterKey.Builder(c).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
         p = EncryptedSharedPreferences.create(c, "sdc_secure", k, EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV, EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
     }
+    /** Used by screenshot tests, where the Android Keystore is not available. */
+    internal fun initWith(prefs: SharedPreferences) { p = prefs }
     private fun s(k: String) = p.getString(k, null)
     private fun put(k: String, v: String?) = p.edit().apply { if (v == null) remove(k) else putString(k, v) }.apply()
     var ownerToken: String? get() = s("owner_token"); set(v) = put("owner_token", v)

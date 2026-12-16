@@ -37,7 +37,7 @@ class BlockActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BlockScreen(reason: String, label: String, onHome: () -> Unit) {
+internal fun BlockScreen(reason: String, label: String, onHome: () -> Unit) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
