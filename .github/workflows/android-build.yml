@@ -43,3 +43,5 @@ jobs:
           path: android/app/build/outputs/apk/*/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+# Re-trigger Android build after prior runner startup failures.
