@@ -1,5 +1,6 @@
 import { Router } from 'express'; import { z } from 'zod';
 import { db } from '../db.js'; import { wrap, requireAuth, audit, HttpError } from '../middleware.js';
+import { childIsStrict } from './guardian.js';
 export const r = Router(); r.use(requireAuth);
 r.get('/', wrap(async (req, res) => {
   const { data: p } = await db.from('profiles').select('id,email,display_name,created_at').eq('id', req.user.id).single();
@@ -25,6 +26,7 @@ r.get('/security', wrap(async (req, res) => {
 // Account deletion: removes uploaded media from storage, then the auth user (cascades to all user data).
 r.delete('/', wrap(async (req, res) => {
   const { confirm } = z.object({ confirm: z.literal('DELETE') }).parse(req.body);
+  if (await childIsStrict(req.user.id)) throw new HttpError(403, 'Strict mode is on. Ask your parent to end the family link before deleting this account.');
   const { data: files } = await db.from('media_files').select('storage_path').eq('user_id', req.user.id);
   if (files?.length) await db.storage.from('media').remove(files.map(f => f.storage_path));
   const { error } = await db.auth.admin.deleteUser(req.user.id); if (error) throw new HttpError(500, 'Could not delete account');

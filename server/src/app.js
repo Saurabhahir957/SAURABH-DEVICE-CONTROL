@@ -13,6 +13,7 @@ import { r as admin } from './routes/admin.js';
 import { r as me } from './routes/me.js';
 import { r as family } from './routes/family.js';
 import { r as consent } from './routes/consent.js';
+import { r as guardian } from './routes/guardian.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -29,7 +30,8 @@ app.use(cors({
 app.use(express.json({ limit: '100kb' }));
 app.use(rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'sdc-consent-api' }));
-app.use('/auth', auth);
+// Sign-in endpoints get a tighter per-IP limit to slow down password guessing.
+app.use('/auth', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false }), auth);
 app.use('/devices', devices);
 app.use('/child-devices', childDevices);
 app.use('/sessions', sessions);
@@ -37,6 +39,7 @@ app.use('/media', media);
 app.use('/admin', admin);
 app.use('/me', me);
 app.use('/family', rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false }), family);
+app.use('/guardian', guardian);
 app.use('/consent', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false }), consent);
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
 app.use(errorHandler);

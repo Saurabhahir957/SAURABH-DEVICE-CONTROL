@@ -20,19 +20,15 @@ r.get('/devices', wrap(async (req, res) => {
 }));
 r.get('/devices/:id', wrap(async (req, res) => {
   const id = req.params.id; const { data: d } = await db.from('devices').select('*').eq('id', id).maybeSingle(); if (!d) throw new HttpError(404, 'Not found');
-  const [perms, sessions, media] = await Promise.all([db.from('device_permissions').select('*').eq('device_id', id), db.from('assistance_sessions').select('*').eq('device_id', id).order('requested_at', { ascending: false }).limit(50),
-    db.from('media_files').select('id,file_name,mime_type,size_bytes,uploaded_at,status').eq('device_id', id).eq('status', 'synced').order('uploaded_at', { ascending: false }).limit(100)]);
-  await audit(req, 'admin.device_viewed', {}, id); res.json({ ...d, online: d.approved && isOnline(d.last_seen_at), permissions: perms.data, sessions: sessions.data, media: media.data });
+  const [perms, sessions] = await Promise.all([db.from('device_permissions').select('*').eq('device_id', id), db.from('assistance_sessions').select('*').eq('device_id', id).order('requested_at', { ascending: false }).limit(50)]);
+  await audit(req, 'admin.device_viewed', {}, id); res.json({ ...d, online: d.approved && isOnline(d.last_seen_at), permissions: perms.data || [], sessions: sessions.data || [] });
 }));
 r.post('/devices/:id/approve', wrap(async (req, res) => {
-  await db.from('devices').update({ approved: true }).eq('id', req.params.id); await audit(req, 'admin.device_approved', {}, req.params.id); res.json({ ok: true });
+  const { data, error } = await db.from('devices').update({ approved: true }).eq('id', req.params.id).is('revoked_at', null).select('id').maybeSingle();
+  if (error) throw error; if (!data) throw new HttpError(404, 'Device not found');
+  await audit(req, 'admin.device_approved', {}, req.params.id); res.json({ ok: true });
 }));
 r.get('/users', wrap(async (req, res) => { const { data } = await db.from('profiles').select('id,email,display_name,created_at').order('created_at', { ascending: false }).limit(500); await audit(req, 'admin.users_listed'); res.json(data); }));
-// Only user-synced media; 60s signed URL; every access logged.
-r.get('/media/:id/url', wrap(async (req, res) => {
-  const { data: m } = await db.from('media_files').select('*').eq('id', req.params.id).eq('status', 'synced').maybeSingle(); if (!m) throw new HttpError(404, 'Not found');
-  const { data, error } = await db.storage.from('media').createSignedUrl(m.storage_path, 60); if (error) throw error;
-  await audit(req, 'admin.media_accessed', { file: m.file_name }, m.device_id); res.json({ url: data.signedUrl, expires_in: 60 });
-}));
+// Admins cannot open users' private media. Files are only visible to the user who synced them.
 r.get('/security-events', wrap(async (_req, res) => { const { data } = await db.from('security_events').select('*').order('created_at', { ascending: false }).limit(200); res.json(data); }));
 r.get('/audit-logs', wrap(async (_req, res) => { const { data } = await db.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(300); res.json(data); }));

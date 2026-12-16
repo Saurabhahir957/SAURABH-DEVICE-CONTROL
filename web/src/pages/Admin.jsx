@@ -1,4 +1,4 @@
-import React, { useState } from 'react'; import { Link, useParams } from 'react-router-dom'; import { api, ago, fmtBytes } from '../api.js'; import { useApi } from '../hooks.js'; import { Err, Badge, Card, Table } from '../ui.jsx'; import { Thumb } from './Portal.jsx';
+import React, { useState } from 'react'; import { Link, useParams } from 'react-router-dom'; import { api, ago, fmtBytes } from '../api.js'; import { useApi } from '../hooks.js'; import { Err, Badge, Card, Table } from '../ui.jsx';
 export function Overview() {
   const { data: s, error } = useApi('/admin/stats', 10000); if (!s) return <Err e={error} />;
   const cards = [['Registered users', s.users], ['Registered devices', s.devices], ['Online now', s.online], ['Offline', s.offline], ['Active sessions', s.active_sessions], ['Pending approvals', s.pending_pairings], ['Authorized media', fmtBytes(s.media_bytes)]];
@@ -15,14 +15,13 @@ export function Devices() {
 export function DeviceDetail() {
   const { id } = useParams(); const { data: d, error, reload } = useApi('/admin/devices/' + id); const [e, setE] = useState(''), [m, setM] = useState('');
   const request = async (kind) => { setE(''); setM(''); try { await api('/sessions', { method: 'POST', body: { device_id: id, kind } }); setM('Request sent. The user must approve it on their device.'); reload(); } catch (x) { setE(x.message); } };
-  const view = async (mid) => { try { window.open((await api(`/admin/media/${mid}/url`)).url, '_blank', 'noopener'); } catch (x) { setE(x.message); } };
   if (!d) return <Err e={error} />; const perm = (p) => d.permissions.find(x => x.permission === p)?.status;
   return (<><p><Link to="/admin/devices">← Devices</Link></p><h1>{d.name} <Badge on={d.online}>{d.online ? 'Online' : 'Offline'}</Badge></h1><Err e={e} />{m && <p className="ok">{m}</p>}
     <div className="grid2"><Card title="Overview"><dl>{[['Manufacturer', d.manufacturer], ['Model', d.model], ['OS version', d.os_version], ['App version', d.app_version], ['Registered', new Date(d.created_at).toLocaleDateString()], ['Last seen', ago(d.last_seen_at)]].map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{v || 'Not reported'}</dd></React.Fragment>)}</dl></Card>
       <Card title="Permissions"><Table rows={['camera', 'microphone', 'location', 'media', 'notifications'].map(p => ({ id: p, p }))} cols={[['Permission', r => r.p], ['Status', r => <Badge on={['granted', 'limited'].includes(perm(r.p))}>{perm(r.p) || 'Not reported'}</Badge>]]} />
         <p className="small muted">A session can only be requested where the user granted the permission, and it starts only after they approve.</p>
         <span className="inline"><button className="btn" disabled={perm('camera') !== 'granted'} onClick={() => request('camera')}>Request camera session</button><button className="btn ghost" disabled={perm('microphone') !== 'granted'} onClick={() => request('microphone')}>Request microphone session</button></span></Card></div>
-    <Card title="Authorized media"><Table rows={d.media} empty="The user has not synced any media." cols={[['Preview', x => <Thumb m={x} path="/admin/media/" />], ['File', x => x.file_name], ['Type', x => x.mime_type], ['Size', x => fmtBytes(x.size_bytes)], ['Uploaded', x => ago(x.uploaded_at)], ['', x => <button className="btn ghost" onClick={() => view(x.id)}>Open</button>]]} /></Card>
+    <Card title="Private media"><p className="small muted">Synced photos and videos are private to the user who synced them. Admins cannot open them.</p></Card>
     <Card title="Session history"><Table rows={d.sessions} empty="No sessions." cols={[['Requested', s => new Date(s.requested_at).toLocaleString()], ['Type', s => s.kind], ['Status', s => s.status], ['Duration', s => s.started_at && s.ended_at ? Math.round((new Date(s.ended_at) - new Date(s.started_at)) / 60000) + ' min' : '—'], ['Approved', s => s.approved_at ? 'Yes' : 'No']]} /></Card></>);
 }
 export function Users() { const { data, error } = useApi('/admin/users', 0); return (<><h1>Users</h1><Err e={error} /><Table rows={data} cols={[['Email', u => u.email], ['Name', u => u.display_name || '—'], ['Joined', u => new Date(u.created_at).toLocaleDateString()]]} /></>); }

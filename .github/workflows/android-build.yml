@@ -2,7 +2,7 @@ name: Android APK Build
 
 on:
   push:
-    branches: [main, feature/transparent-guardian-child-dashboard]
+    branches: [main, 'feature/**']
     paths:
       - "android/**"
       - ".github/workflows/android-build.yml"
@@ -22,7 +22,11 @@ jobs:
     steps:
       - name: Clone repository without external Actions
         run: |
-          git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" source
+          # Fetch the exact ref that triggered the run. Works for pushes (refs/heads/...)
+          # and pull requests (refs/pull/N/merge), where GITHUB_REF_NAME is not a branch.
+          git init -q source
+          git -C source fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_REF"
+          git -C source checkout -q FETCH_HEAD
 
       - name: Build Parent and Child APKs
         run: |
@@ -46,7 +50,8 @@ jobs:
           cp "$CHILD_APK" "$GITHUB_WORKSPACE/sdc-apks/SDC-Child-debug.apk"
 
       - name: Publish APKs as a GitHub release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "sdc-debug-${GITHUB_RUN_NUMBER}" "$GITHUB_WORKSPACE/sdc-apks/SDC-Parent-debug.apk" "$GITHUB_WORKSPACE/sdc-apks/SDC-Child-debug.apk" --repo "$GITHUB_REPOSITORY" --title "SDC Debug APK build #${GITHUB_RUN_NUMBER}" --notes "Debug APKs built by the repository's shell-only workflow."
+          gh release create "sdc-debug-${GITHUB_RUN_NUMBER}" "$GITHUB_WORKSPACE/sdc-apks/SDC-Parent-debug.apk" "$GITHUB_WORKSPACE/sdc-apks/SDC-Child-debug.apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SDC Debug APK build #${GITHUB_RUN_NUMBER} (${GITHUB_REF_NAME})" $([ "$GITHUB_REF_NAME" = "main" ] || echo --prerelease) --notes "Debug APKs built by the repository's shell-only workflow."

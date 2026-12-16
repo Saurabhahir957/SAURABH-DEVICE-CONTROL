@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../db.js';
 import { wrap, requireAuth, audit, notify, HttpError } from '../middleware.js';
+import { clearGuardianForLink } from './guardian.js';
 
 export const r = Router();
 r.use(requireAuth);
@@ -83,6 +84,14 @@ r.post('/links/:id/revoke', wrap(async (req, res) => {
     .eq('id', req.params.id).in('status', ['active']).or(`parent_user_id.eq.${req.user.id},child_user_id.eq.${req.user.id}`).maybeSingle();
   if (findError) throw findError;
   if (!link) throw new HttpError(404, 'Active family link not found');
+  if (link.child_user_id === req.user.id) {
+    const { data: policy, error: policyError } = await db.from('guardian_policies').select('strict_mode').eq('link_id', link.id).maybeSingle();
+    if (policyError) throw policyError;
+    if (policy?.strict_mode) {
+      await notify(link.parent_user_id, 'Unlink attempt', 'Your child tried to end the SDC family link while strict mode is on.');
+      throw new HttpError(403, 'Strict mode is on. Only your parent can end this family link.');
+    }
+  }
   const { error } = await db.from('family_links').update({
     status: 'revoked', revoked_at: new Date().toISOString()
   }).eq('id', link.id).eq('status', 'active');
@@ -93,6 +102,7 @@ r.post('/links/:id/revoke', wrap(async (req, res) => {
   const { data: remainingLinks, error: remainingError } = await db.from('family_links').select('id')
     .eq('child_user_id', link.child_user_id).eq('status', 'active');
   if (remainingError) throw remainingError;
+  await clearGuardianForLink(link, remainingLinks?.length > 0);
   if (!remainingLinks?.length) {
     const { error: reportDeleteError } = await db.from('screen_time_daily').delete().eq('child_user_id', link.child_user_id);
     if (reportDeleteError) throw reportDeleteError;

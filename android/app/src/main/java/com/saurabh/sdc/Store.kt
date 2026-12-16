@@ -20,5 +20,8 @@ object Store {
     var reported: String? get() = s("rep"); set(v) = put("rep", v)
     var dailyScreenTimeSync: Boolean get() = p.getBoolean("daily_screen_time_sync", false); set(v) { p.edit().putBoolean("daily_screen_time_sync", v).apply() }
     var uploaded: Set<String> get() = p.getStringSet("up", emptySet())!!; set(v) = p.edit().putStringSet("up", v).apply()
+    var guardianPolicy: String? get() = s("guardian_policy"); set(v) = put("guardian_policy", v)
+    var guardianProtection: String? get() = s("guardian_protection"); set(v) = put("guardian_protection", v)
+    var guardianInstalledAt: Long get() = p.getLong("guardian_installed_at", 0L); set(v) { p.edit().putLong("guardian_installed_at", v).apply() }
     fun clearAll() { p.edit().clear().apply() }
 }
