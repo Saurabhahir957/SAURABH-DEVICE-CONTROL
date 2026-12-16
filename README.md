@@ -9,10 +9,13 @@ Endpoints: /auth/*, /devices/*, /media/*, /sessions/*, /admin/* (Bearer token). 
 ## Phase 2 – web (React + Vite)
 `cd web && cp .env.example .env` (set VITE_API_URL to your API, VITE_CONTACT_EMAIL), then `npm install && npm run dev` (build: `npm run build`, host `dist/` on GitHub Pages; HashRouter needs no server rewrites).
 Add your site origin to CORS_ORIGINS on the API. Portal = /#/app, admin = /#/admin (owner/admin role only; enforced server-side).
-Status: server unit tests (5) pass. The web app has NOT been built or run yet (no network here); API/RLS/UI tests are not yet written. Lists refresh by polling every 5–30 s; Supabase Realtime push is not wired yet.
+Status: server unit tests (16) pass in CI and the website builds in CI. API integration, RLS and UI tests are not written yet. Lists refresh by polling every 5–30 s.
 
 ## Phase 3 – Android
-See `android/ANDROID_GUIDE.md`. Status: Kotlin sources only brace-checked; NOT compiled (no Android SDK here). No Gradle wrapper included.
+See `android/ANDROID_GUIDE.md`. Two builds from one codebase: **SDC Parent** and **SDC Child Guardian**. Both APKs are compiled by the `Android APK Build` workflow and published as GitHub releases (pre-releases for feature branches).
 
 ## Phase 4 – CI/CD and docs
-Workflows in `.github/workflows` (CI, Android APK, Pages), `render.yaml`, and INSTALLATION / ADMIN_GUIDE / SECURITY / API_DOCUMENTATION / TEST_REPORT. Start with INSTALLATION.md.
+Workflows in `.github/workflows` (CI and Android APK), `render.yaml`, and INSTALLATION / ADMIN_GUIDE / SECURITY / API_DOCUMENTATION / TEST_REPORT. Start with INSTALLATION.md.
+
+## Strict parental controls
+The child app can enforce parent rules: app blocking, daily limits, bedtime, per-app activity, installed apps, location, remote lock/ring and tamper alerts, with uninstall/reset protection when set up as device owner. It is always visible to the child (persistent notification + transparency screen) and declares `isMonitoringTool=child_monitoring`. Setup: `docs/STRICT_MODE_SETUP.md`. Requires migration `20261216120000_strict_guardian_controls.sql`.
