@@ -14,8 +14,20 @@ jobs:
   diagnostic:
     runs-on: ubuntu-22.04
     steps:
-      - name: Clone public repository without checkout action
+      - name: Inspect preinstalled build tools
         run: |
-          git clone --depth 1 https://github.com/Saurabhahir957/SAURABH-DEVICE-CONTROL.git sdc
-          test -f sdc/.github/workflows/android-build.yml
-          echo "Repository clone succeeded"
+          set +e
+          echo "=== Java ==="
+          java -version
+          echo "=== Node ==="
+          node --version
+          npm --version
+          echo "=== Gradle ==="
+          gradle --version
+          echo "=== Android SDK ==="
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          command -v sdkmanager
+          command -v adb
+          echo "=== Disk ==="
+          df -h /
