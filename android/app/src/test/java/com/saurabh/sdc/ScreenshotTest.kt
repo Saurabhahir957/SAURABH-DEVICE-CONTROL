@@ -49,48 +49,77 @@ open class ScreenshotTest {
         settle()
     }
 
+    @Test @Config(qualifiers = "+h800dp") fun parentSplashIntroSignIn() {
+        rule.setContent { PremiumTheme { ParentFamilyApp() } }
+        settle(400); shot("00_parent_splash")
+        settle(2500); shot("01_parent_intro")
+    }
+
     @Test @Config(qualifiers = "+h800dp") fun parentSignIn() {
+        Store.welcomed = true
         rule.setContent { PremiumTheme { ParentFamilyApp() } }
-        settle(); shot("01_parent_sign_in")
+        settle(); shot("02_parent_sign_in")
     }
 
-    @Test @Config(qualifiers = "+h800dp") fun parentWelcome() {
-        Store.access = "sample-token"; Store.welcomed = false
-        rule.setContent { PremiumTheme { ParentFamilyApp() } }
-        settle(); shot("02_parent_welcome")
-    }
-
-    @Test fun parentDashboard() {
+    @Test @Config(qualifiers = "+h2000dp") fun parentHome() {
         Store.access = "sample-token"; Store.welcomed = true
         rule.setContent { PremiumTheme { ParentFamilyApp() } }
-        settle(4000); shot("03_parent_dashboard")
+        settle(4500); shot("03_parent_home")
+    }
+
+    @Test @Config(qualifiers = "+h1200dp") fun parentScreens() {
+        Store.access = "sample-token"; Store.welcomed = true
+        val route = androidx.compose.runtime.mutableStateOf("rules")
+        rule.setContent { PremiumTheme { ParentConsole(route.value) {} } }
+        settle(4000)
+        listOf("rules", "bedtime", "apps", "activity", "location", "health", "requests", "alerts", "checkins", "notifications", "invite", "family", "account").forEachIndexed { i, r ->
+            route.value = r; settle(1200); shot("04_parent_" + String.format("%02d", i) + "_" + r)
+        }
+    }
+
+    @Test @Config(qualifiers = "+h800dp") fun childIntroSignIn() {
+        rule.setContent { PremiumTheme { ChildFamilyApp() } }
+        settle(400); shot("05_child_splash")
+        settle(2500); shot("05_child_intro")
     }
 
     @Test @Config(qualifiers = "+h800dp") fun childSignIn() {
+        Store.welcomed = true
         rule.setContent { PremiumTheme { ChildFamilyApp() } }
         settle(); shot("05_child_sign_in")
     }
 
-    @Test fun childDashboard() {
+    @Test @Config(qualifiers = "+h1700dp") fun childHome() {
         Store.access = "sample-token"; Store.welcomed = true
         Store.deviceId = SampleServer.DEVICE; Store.guardianPolicy = SampleServer.strictPolicy
         rule.setContent { PremiumTheme { ChildFamilyApp() } }
-        settle(4000); shot("06_child_dashboard_strict")
+        settle(4500); shot("06_child_home_strict")
     }
 
-    @Test fun childDashboardNotLinked() {
+    @Test @Config(qualifiers = "+h1400dp") fun childHomeNotLinked() {
         Store.access = "sample-token"; Store.welcomed = true
         SampleServer.unlinked = true
         rule.setContent { PremiumTheme { ChildFamilyApp() } }
-        settle(4000); shot("07_child_dashboard_new")
+        settle(4500); shot("07_child_home_new")
+    }
+
+    @Test @Config(qualifiers = "+h1200dp") fun childScreens() {
+        Store.access = "sample-token"; Store.welcomed = true
+        Store.deviceId = SampleServer.DEVICE; Store.guardianPolicy = SampleServer.strictPolicy
+        val route = androidx.compose.runtime.mutableStateOf("rules")
+        rule.setContent { PremiumTheme { ChildConsole(route.value) {} } }
+        settle(4000)
+        listOf("rules", "setup", "shared", "family", "device", "time", "account").forEachIndexed { i, r ->
+            route.value = r; settle(1200); shot("08_child_" + String.format("%02d", i) + "_" + r)
+        }
     }
 
     @Test @Config(qualifiers = "+h800dp") fun blockScreens() {
         val reason = androidx.compose.runtime.mutableStateOf("limit")
         rule.setContent { PremiumTheme { BlockScreen(reason.value, "Instagram") {} } }
-        settle(); shot("08_block_limit")
+        settle(); shot("09_block_limit")
         reason.value = "bedtime"; settle(); shot("09_block_bedtime")
-        reason.value = "blocked"; settle(); shot("10_block_app")
+        reason.value = "blocked"; settle(); shot("09_block_app")
     }
 }
 

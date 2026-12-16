@@ -86,7 +86,7 @@ object FamilyApi {
     fun logout() {
         Store.access = null; Store.refresh = null; Store.ownerToken = null
         Store.deviceId = null; Store.reported = null
-        Store.guardianPolicy = null; Store.guardianProtection = null; Store.welcomed = false
+        Store.guardianPolicy = null; Store.guardianProtection = null
         Ui.authed = false; Ui.deviceId = null
     }
 }

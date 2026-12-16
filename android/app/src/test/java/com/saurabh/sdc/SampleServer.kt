@@ -33,6 +33,7 @@ object SampleServer {
             "time_requests":[{"id":"r1","minutes":30,"for_date":"2026-12-16","status":"pending","created_at":"2026-12-16T10:05:00.000Z"}],
             "commands":[{"id":"c1","type":"lock","status":"done","result":"Locked","created_at":"2026-12-16T09:00:00.000Z"}]}""",
         "/guardian/my-policy" to """{"policy":$strictPolicy,"commands":[],"time_requests":[],"linked_parents":1}""",
+        "/family/invites" to """{"token":"sdc_inv_7Hq2LmX9pR4tV8wK3nB6cY1zA5dF0gJ2sE4uQ","expires_at":"2026-12-16T10:40:00.000Z"}""",
         "/family/screen-time-consent" to """{"status":"granted"}"""
     )
 
