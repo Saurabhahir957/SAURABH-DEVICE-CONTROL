@@ -2,9 +2,13 @@ name: SDC CI
 
 on:
   push:
-    branches: [main, feature/transparent-guardian-child-dashboard]
+    branches:
+      - main
+      - feature/transparent-guardian-child-dashboard
+      - feature/parent-managed-consent-mode
   pull_request:
-    branches: [main]
+    branches:
+      - main
 
 permissions:
   contents: read

@@ -13,6 +13,7 @@ import { r as admin } from './routes/admin.js';
 import { r as me } from './routes/me.js';
 import { r as family } from './routes/family.js';
 import { r as consent } from './routes/consent.js';
+import { r as appConfig } from './routes/app-config.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -38,5 +39,6 @@ app.use('/admin', admin);
 app.use('/me', me);
 app.use('/family', rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false }), family);
 app.use('/consent', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false }), consent);
+app.use('/app-config', appConfig);
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
 app.use(errorHandler);

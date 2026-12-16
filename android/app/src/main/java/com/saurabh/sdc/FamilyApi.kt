@@ -47,6 +47,7 @@ object FamilyApi {
     }
 
     private fun obj(method: String, path: String, body: JSONObject? = null) = JSONObject(call(method, path, body))
+    fun remoteConfig() = obj("GET", "/app-config")
     fun createInvite() = obj("POST", "/family/invites")
     fun acceptInvite(token: String) = obj("POST", "/family/accept", JSONObject().put("token", token))
     fun links() = obj("GET", "/family/links")
@@ -61,6 +62,12 @@ object FamilyApi {
         call("POST", "/family/screen-time", JSONObject().put("device_id", deviceId).put("report_date", date).put("total_minutes", minutes))
     }
     fun screenTimeConsent(deviceId: String) = obj("GET", "/family/screen-time-consent?device_id=$deviceId")
+    fun resourceConsents(deviceId: String) = JSONArray(call("GET", "/family/resource-consents?device_id=$deviceId"))
+    fun setResourceConsent(deviceId: String, resource: String, allowed: Boolean) = obj(
+        "POST", "/family/resource-consents",
+        JSONObject().put("device_id", deviceId).put("resource", resource)
+            .put("status", if (allowed) "granted" else "denied")
+    )
     fun setScreenTimeConsent(deviceId: String, allowed: Boolean) = obj(
         "POST", "/family/screen-time-consent",
         JSONObject().put("device_id", deviceId).put("status", if (allowed) "granted" else "denied")

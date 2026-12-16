@@ -183,11 +183,15 @@ private fun ParentDashboard(onLogout: () -> Unit) {
     var devices by remember { mutableStateOf(JSONArray()) }
     var permissions by remember { mutableStateOf(JSONArray()) }
     var screenTimeConsents by remember { mutableStateOf(JSONArray()) }
+    var resourceConsents by remember { mutableStateOf(JSONArray()) }
     var reports by remember { mutableStateOf(JSONArray()) }
     var checkins by remember { mutableStateOf(JSONArray()) }
     var notifications by remember { mutableStateOf(JSONArray()) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var unlinkingId by remember { mutableStateOf("") }
+    var cloudNotice by remember { mutableStateOf("") }
+    var cloudTagline by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
@@ -208,6 +212,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                 devices = result.optJSONArray("devices") ?: JSONArray()
                 permissions = result.optJSONArray("permissions") ?: JSONArray()
                 screenTimeConsents = result.optJSONArray("screen_time_consents") ?: JSONArray()
+                resourceConsents = result.optJSONArray("resource_consents") ?: JSONArray()
                 reports = onIo { FamilyApi.screenTime(id) }
                 checkins = onIo { FamilyApi.checkins(id) }
                 message = ""
@@ -222,6 +227,7 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                 try {
                     val result = onIo { FamilyApi.devices(activeId) }
                     devices = result.optJSONArray("devices") ?: JSONArray()
+                    resourceConsents = result.optJSONArray("resource_consents") ?: JSONArray()
                 } catch (_: Exception) {
                     // Keep the last successful status visible during temporary network loss.
                 }
@@ -229,18 +235,23 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) { loadLinks() }
+    LaunchedEffect(Unit) {
+        loadLinks()
+        try { val config = onIo { FamilyApi.remoteConfig() }; cloudNotice = config.optJSONObject("messages")?.optString("dashboardNotice").orEmpty(); cloudTagline = config.optJSONObject("brand")?.optString("tagline").orEmpty() }
+        catch (_: Exception) { cloudNotice = "" }
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PremiumDashboardHeader(
             role = "PARENT CONSOLE",
             headline = "Family dashboard",
-            subtitle = "Create trusted family links, review approved device information and manage permissions with clarity.",
+            subtitle = cloudTagline.ifBlank { "Create trusted family links, review approved device information and manage permissions with clarity." },
             firstLabel = "Linked children",
             firstValue = links.length().toString(),
             secondLabel = "Notifications",
             secondValue = notifications.length().toString()
         )
+        if (cloudNotice.isNotBlank()) PremiumCard { Text(cloudNotice, color = Premium.Text) }
         PremiumSectionHeader("OVERVIEW", "Your family space", "Manage invitations, linked devices and account activity in one place.")
         PremiumSectionHeader("CONNECTIONS", "Connect a child account", "Create a one-time invitation that the child accepts on their own device.")
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
@@ -287,12 +298,27 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                     Text("Status: " + link.optString("status") + " · Linked: " + link.optString("accepted_at"))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { loadChild(id) }) { Text("Open dashboard") }
-                        TextButton(onClick = {
+                        TextButton(enabled = unlinkingId.isBlank(), onClick = {
+                            unlinkingId = id
+                            message = "Ending family link…"
                             scope.launch {
-                                try { onIo { FamilyApi.revokeLink(id) }; loadLinks(); if (selectedLink == id) selectedLink = ""; message = "Family link ended." }
-                                catch (e: Exception) { message = e.message ?: "Could not unlink" }
+                                try {
+                                    onIo { FamilyApi.revokeLink(id) }
+                                    links = JSONArray((0 until links.length()).mapNotNull { index ->
+                                        links.optJSONObject(index)?.takeIf { it.optString("id") != id }
+                                    })
+                                    if (selectedLink == id) {
+                                        selectedLink = ""
+                                        devices = JSONArray(); permissions = JSONArray()
+                                        screenTimeConsents = JSONArray(); resourceConsents = JSONArray(); reports = JSONArray(); checkins = JSONArray()
+                                    }
+                                    message = "Family link ended. Access has been revoked."
+                                    loadLinks()
+                                } catch (e: Exception) {
+                                    message = e.message ?: "Could not unlink. Check your connection and retry."
+                                } finally { unlinkingId = "" }
                             }
-                        }) { Text("Unlink") }
+                        }) { Text(if (unlinkingId == id) "Unlinking…" else "Unlink") }
                     }
                 }
             }
@@ -320,6 +346,12 @@ private fun ParentDashboard(onLogout: () -> Unit) {
             for (i in 0 until permissions.length()) {
                 val p = permissions.optJSONObject(i) ?: JSONObject()
                 Text(p.optString("permission") + ": " + p.optString("status") + " · " + p.optString("updated_at"))
+            }
+            Text("Optional resource-sharing approvals", style = MaterialTheme.typography.titleSmall)
+            if (resourceConsents.length() == 0) Text("No Camera, Contacts, Gallery or Screen Sharing approvals recorded.")
+            for (i in 0 until resourceConsents.length()) {
+                val consent = resourceConsents.optJSONObject(i) ?: JSONObject()
+                Text("Device " + consent.optString("device_id").take(8) + " · " + consent.optString("resource") + " · " + consent.optString("status") + " · " + consent.optString("updated_at"))
             }
             Text("Daily screen-time consent", style = MaterialTheme.typography.titleSmall)
             if (screenTimeConsents.length() == 0) Text("No child approval recorded yet.")
@@ -415,6 +447,9 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     var usageAccess by remember { mutableStateOf(UsageAccess.hasAccess(context)) }
     var dailyAutoShare by remember { mutableStateOf(Store.dailyScreenTimeSync) }
     var screenTimeConsent by remember { mutableStateOf(false) }
+    var resourceConsents by remember { mutableStateOf(JSONArray()) }
+    var cloudNotice by remember { mutableStateOf("") }
+    var cloudTagline by remember { mutableStateOf("") }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (!result.contents.isNullOrBlank()) {
@@ -434,30 +469,37 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                 usageAccess = UsageAccess.hasAccess(context)
                 dailyAutoShare = Store.dailyScreenTimeSync
                 screenTimeConsent = if (deviceId.isNotBlank()) onIo { FamilyApi.screenTimeConsent(deviceId).optString("status") == "granted" } else false
+                resourceConsents = if (deviceId.isNotBlank()) onIo { FamilyApi.resourceConsents(deviceId) } else JSONArray()
             } catch (e: Exception) { message = e.message ?: "Could not refresh family status" }
         }
     }
-    LaunchedEffect(Unit) { DeviceStatusSync.enable(context); refreshLinks() }
+    LaunchedEffect(Unit) {
+        DeviceStatusSync.enable(context)
+        refreshLinks()
+        try { val config = onIo { FamilyApi.remoteConfig() }; cloudNotice = config.optJSONObject("messages")?.optString("dashboardNotice").orEmpty(); cloudTagline = config.optJSONObject("brand")?.optString("tagline").orEmpty() }
+        catch (_: Exception) { cloudNotice = "" }
+    }
 
     val activeLinks = (0 until childLinks.length()).count { childLinks.optJSONObject(it)?.optString("status") == "active" }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PremiumDashboardHeader(
             role = "CHILD COMPANION",
             headline = "Your device. Your choices.",
-            subtitle = "See your connection status, review permissions and decide what information you share.",
+            subtitle = cloudTagline.ifBlank { "See your connection status, review permissions and decide what information you share." },
             firstLabel = "Family connections",
             firstValue = activeLinks.toString(),
             secondLabel = "Device registered",
             secondValue = if (deviceId.isBlank()) "No" else "Yes"
         )
+        if (cloudNotice.isNotBlank()) PremiumCard { Text(cloudNotice, color = Premium.Text) }
         PremiumSectionHeader("QUICK OVERVIEW", "Device features", "Each feature has its own status card. Unavailable features are clearly marked.")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PremiumFeatureTile("Battery", "Automatic status sync", "🔋", Modifier.weight(1f))
             PremiumFeatureTile("Location", "Not available in this build", "⌖", Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PremiumFeatureTile("Gallery", "Not available in this build", "▧", Modifier.weight(1f))
-            PremiumFeatureTile("Camera", "Not available in this build", "◎", Modifier.weight(1f))
+            PremiumFeatureTile("Gallery", "Consent control", "▧", Modifier.weight(1f))
+            PremiumFeatureTile("Camera", "Consent control", "◎", Modifier.weight(1f))
         }
         PremiumSectionHeader("YOUR SPACE", "Device & sharing controls", "Your device, your permissions and your decisions.")
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
@@ -544,6 +586,44 @@ private fun ChildDashboard(onLogout: () -> Unit) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PremiumSectionHeader("PRIVACY", "Permission centre", "You decide which optional information can be shared.")
                 Text("You decide what this phone shares. Your choice is saved to your account and shown on the linked parent's dashboard.")
+                Text("Camera, Contacts, Gallery and Screen Sharing", style = MaterialTheme.typography.titleMedium)
+                Text("These switches record your choice only. They do not activate the camera, read contacts, upload photos or start screen capture. Those features are not implemented in this app build.")
+                val shareResources = listOf(
+                    "camera" to "Camera session requests",
+                    "contacts" to "Contacts sharing",
+                    "gallery" to "Selected photo sharing",
+                    "screen_sharing" to "Screen sharing sessions"
+                )
+                for ((resource, label) in shareResources) {
+                    val allowed = (0 until resourceConsents.length()).any { index ->
+                        val row = resourceConsents.optJSONObject(index) ?: JSONObject()
+                        row.optString("resource") == resource && row.optString("status") == "granted"
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                            Text(if (allowed) "Consent approved" else "Not approved", style = MaterialTheme.typography.bodySmall, color = if (allowed) Premium.Good else Premium.Muted)
+                        }
+                        Switch(
+                            checked = allowed,
+                            enabled = !busy && deviceId.isNotBlank() && (allowed || activeLinks > 0),
+                            onCheckedChange = { enabled ->
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        onIo { FamilyApi.setResourceConsent(deviceId, resource, enabled) }
+                                        resourceConsents = onIo { FamilyApi.resourceConsents(deviceId) }
+                                        message = if (enabled) "$label approved. No capture or transfer starts automatically." else "$label consent revoked."
+                                    } catch (e: Exception) { message = e.message ?: "Could not update sharing consent." }
+                                    finally { busy = false }
+                                }
+                            }
+                        )
+                    }
+                }
+                if (deviceId.isBlank()) Text("Register this phone before changing resource-sharing preferences.", color = AppBlue)
+                else if (activeLinks == 0) Text("Connect to a parent before granting sharing approval. You can always revoke an existing approval.", color = AppBlue)
+                Text("You can revoke any approval at any time. Android system permission prompts and visible session controls will still be required when those features are implemented.", style = MaterialTheme.typography.bodySmall)
                 Text("Daily screen-time total", style = MaterialTheme.typography.titleMedium)
                 Text("Shares one total number of minutes per day only. It does not share app names, websites, messages, photos or activity details.")
                 Text("Approval: " + if (screenTimeConsent) "Allowed" else "Not allowed")
@@ -666,9 +746,24 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Parent account · " + link.optString("parent_user_id").take(8))
                     Text("Status: " + link.optString("status"))
-                    TextButton(onClick = {
-                        scope.launch { try { onIo { FamilyApi.revokeLink(id) }; DailyScreenTimeSync.disable(context); dailyAutoShare = false; refreshLinks(); message = "Family link ended. Automatic screen-time sharing stopped." } catch (e: Exception) { message = e.message ?: "Could not end link" } }
-                    }) { Text("End this family link") }
+                    TextButton(enabled = !busy, onClick = {
+                        busy = true
+                        message = "Ending family link…"
+                        scope.launch {
+                            try {
+                                onIo { FamilyApi.revokeLink(id) }
+                                DailyScreenTimeSync.disable(context)
+                                dailyAutoShare = false
+                                childLinks = JSONArray((0 until childLinks.length()).mapNotNull { index ->
+                                    childLinks.optJSONObject(index)?.takeIf { it.optString("id") != id }
+                                })
+                                message = "Family link ended. Sharing stopped."
+                                refreshLinks()
+                            } catch (e: Exception) {
+                                message = e.message ?: "Could not end link. Check your connection and retry."
+                            } finally { busy = false }
+                        }
+                    }) { Text(if (busy) "Ending…" else "End this family link") }
                 }
             }
         }

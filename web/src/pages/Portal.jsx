@@ -4,22 +4,22 @@ const PURPOSE = { camera: 'Lets you start a camera assistance session.', microph
 const STATUS = { granted: 'Granted', limited: 'Limited access', denied: 'Denied', unavailable: 'Unavailable' };
 
 export function Devices() {
-  const { data, error, reload } = useApi('/devices'); const [pair, setPair] = useState(null), [qr, setQr] = useState(''), [e, setE] = useState('');
-  const add = async () => { setE(''); try { const p = await api('/devices/pairing', { method: 'POST' }); setPair(p); setQr(await QRCode.toDataURL('sdc://pair?code=' + p.token, { margin: 1, width: 220 })); } catch (x) { setE(x.message); } };
+  const { data, error, reload } = useApi('/devices'); const [pair, setPair] = useState(null), [qr, setQr] = useState(''), [e, setE] = useState(''), [adding, setAdding] = useState(false);
+  const add = async () => { if (adding) return; setAdding(true); setE(''); try { const p = await api('/devices/pairing', { method: 'POST' }); setPair(p); setQr(await QRCode.toDataURL('sdc://pair?code=' + p.token, { margin: 1, width: 220 })); await reload(); } catch (x) { setE(x.message); } finally { setAdding(false); } };
   useEffect(() => { if (!pair) return; const t = setTimeout(() => setPair(null), pair.expires_in * 1000); return () => clearTimeout(t); }, [pair]);
-  return (<><h1>My devices</h1><Err e={error || e} /><p><button className="btn" onClick={add}>Add device</button></p>
+  return (<><h1>My devices</h1><Err e={error || e} /><p><button className="btn" disabled={adding} onClick={add}>{adding ? "Creating…" : "Add device"}</button></p>
     {pair && <Card title="Pair a device" right={<button className="link" onClick={() => setPair(null)}>Close</button>}>
       <div className="pair"><img src={qr} alt="Pairing QR code" width="220" height="220" /><div><p>Open SDC Companion, sign in with this account and scan the code, or enter it manually. Works once, for 5 minutes.</p><code className="code">{pair.token}</code></div></div></Card>}
     <Table rows={data} empty="No devices yet. Choose Add device to pair your first one." cols={[['Name', d => <Link to={'/app/device/' + d.id}>{d.name}</Link>], ['Model', d => [d.manufacturer, d.model].filter(Boolean).join(' ') || '—'], ['Status', d => !d.approved ? <Badge>Awaiting approval</Badge> : <Badge on={d.online}>{d.online ? 'Online' : 'Offline'}</Badge>], ['Last active', d => ago(d.last_seen_at)]]} /></>);
 }
 export function DeviceDetail() {
   const { id } = useParams(), nav = useNavigate(); const { data: d, error, reload } = useApi('/devices/' + id); const { data: hist } = useApi(`/devices/${id}/permissions/history`, 30000);
-  const [name, setName] = useState(''), [e, setE] = useState('');
-  const act = (fn) => async () => { setE(''); try { await fn(); } catch (x) { setE(x.message); } };
+  const [name, setName] = useState(''), [e, setE] = useState(''), [busy, setBusy] = useState(false);
+  const act = (fn) => async (ev) => { ev?.preventDefault(); if (busy) return; setBusy(true); setE(''); try { await fn(ev); } catch (x) { setE(x.message); } finally { setBusy(false); } };
   if (!d) return <Err e={error} />;
   return (<><p><Link to="/app">← Devices</Link></p><h1>{d.name} <Badge on={d.online}>{d.online ? 'Online' : 'Offline'}</Badge></h1><Err e={e} />
     <div className="grid2"><Card title="Device information"><dl>{[['Manufacturer', d.manufacturer], ['Model', d.model], ['Android version', d.os_version], ['App version', d.app_version], ['Screen', d.screen], ['Battery', d.battery_pct != null && d.battery_pct + '%'], ['Free storage', d.storage_free_mb != null && fmtBytes(d.storage_free_mb * 1e6)], ['Last active', ago(d.last_seen_at)], ['Registered', new Date(d.created_at).toLocaleDateString()]].map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{v || 'Not reported'}</dd></React.Fragment>)}</dl></Card>
-      <Card title="Manage"><form className="inline" onSubmit={act(async (ev) => { await api('/devices/' + id, { method: 'PATCH', body: { name } }); setName(''); reload(); })}><input placeholder="New device name" value={name} required maxLength={60} onChange={x => setName(x.target.value)} /><button className="btn">Rename</button></form>
+      <Card title="Manage"><form className="inline" onSubmit={act(async (ev) => { await api('/devices/' + id, { method: 'PATCH', body: { name } }); setName(''); reload(); })}><input placeholder="New device name" value={name} required maxLength={60} onChange={x => setName(x.target.value)} /><button className="btn" disabled={busy}>{busy ? "Saving…" : "Rename"}</button></form>
         <p className="small muted">Disconnecting stops sync, ends any session and removes the device from your account.</p>
         <button className="btn danger" onClick={act(async () => { if (confirm('Disconnect this device?')) { await api(`/devices/${id}/disconnect`, { method: 'POST' }); nav('/app'); } })}>Disconnect device</button></Card></div>
     <Card title="Permissions reported by the device"><p className="small muted">These are read from the device itself. To change one, use Android’s app settings; the change shows here.</p>
@@ -27,13 +27,13 @@ export function DeviceDetail() {
     <Card title="Permission history"><Table rows={hist} empty="No changes recorded." cols={[['When', r => new Date(r.created_at).toLocaleString()], ['Permission', r => r.metadata.permission], ['New status', r => r.metadata.status]]} /></Card></>);
 }
 export function Sessions() {
-  const { me } = useMe(); const { data, error, reload } = useApi('/sessions', 5000); const [e, setE] = useState('');
-  const call = async (path, body) => { setE(''); try { await api(path, { method: 'POST', body }); reload(); } catch (x) { setE(x.message); } };
+  const { me } = useMe(); const { data, error, reload } = useApi('/sessions', 5000); const [e, setE] = useState(''), [busyPath, setBusyPath] = useState('');
+  const call = async (path, body) => { if (busyPath) return; setBusyPath(path); setE(''); try { await api(path, { method: 'POST', body }); await reload(); } catch (x) { setE(x.message); } finally { setBusyPath(''); } };
   const active = (data || []).filter(s => s.status === 'active');
   return (<><h1>Assistance sessions</h1><Err e={error || e} />
-    {active.map(s => <div key={s.id} className="live" role="status"><span><b>● {s.kind} session is live.</b> You can end it at any time.</span><button className="btn danger" onClick={() => call(`/sessions/${s.id}/end`)}>End session</button></div>)}
+    {active.map(s => <div key={s.id} className="live" role="status"><span><b>● {s.kind} session is live.</b> You can end it at any time.</span><button className="btn danger" disabled={!!busyPath} onClick={() => call(`/sessions/${s.id}/end`)}>{busyPath ? "Ending…" : "End session"}</button></div>)}
     <Table rows={data} empty="No assistance requests." cols={[['Requested', s => new Date(s.requested_at).toLocaleString()], ['Type', s => s.kind], ['Status', s => s.status],
-      ['Action', s => s.status === 'requested' && s.user_id === me.id ? <span className="inline"><button className="btn" onClick={() => call(`/sessions/${s.id}/approve`, { approve: true })}>Approve</button><button className="btn ghost" onClick={() => call(`/sessions/${s.id}/approve`, { approve: false })}>Deny</button></span> : ['approved', 'active'].includes(s.status) ? <button className="btn ghost" onClick={() => call(`/sessions/${s.id}/end`)}>End</button> : '—']]} /></>);
+      ['Action', s => s.status === 'requested' && s.user_id === me.id ? <span className="inline"><button className="btn" disabled={!!busyPath} onClick={() => call(`/sessions/${s.id}/approve`, { approve: true })}>{busyPath ? "Working…" : "Approve"}</button><button className="btn ghost" disabled={!!busyPath} onClick={() => call(`/sessions/${s.id}/approve`, { approve: false })}>Deny</button></span> : ['approved', 'active'].includes(s.status) ? <button className="btn ghost" disabled={!!busyPath} onClick={() => call(`/sessions/${s.id}/end`)}>End</button> : '—']]} /></>);
 }
 function Thumb({ m, path = '/media/' }) {
   const [u, setU] = useState(''); useEffect(() => { if (m.mime_type?.startsWith('image/')) api(path + m.id + '/url').then(r => setU(r.url)).catch(() => {}); }, [m.id]);
@@ -41,10 +41,10 @@ function Thumb({ m, path = '/media/' }) {
 }
 export { Thumb };
 export function MyMedia() {
-  const { data, error, reload } = useApi('/media'); const [e, setE] = useState('');
+  const { data, error, reload } = useApi('/media'); const [e, setE] = useState(''), [deletingId, setDeletingId] = useState('');
   return (<><h1>My synced media</h1><p className="muted">Only files you chose to sync appear here. Deleting removes the uploaded copy; the original stays on your device.</p><Err e={error || e} />
     <Table rows={data} empty="No synced media." cols={[['Preview', m => <Thumb m={m} />], ['File', m => m.file_name], ['Size', m => fmtBytes(m.size_bytes)], ['Status', m => m.status], ['Uploaded', m => ago(m.uploaded_at)],
-      ['', m => <button className="btn ghost" onClick={async () => { if (confirm('Delete uploaded copy?')) { try { await api('/media/' + m.id, { method: 'DELETE' }); reload(); } catch (x) { setE(x.message); } } }}>Delete</button>]]} /></>);
+      ['', m => <button className="btn ghost" disabled={!!deletingId} onClick={async () => { if (confirm('Delete uploaded copy?')) { setDeletingId(m.id); try { await api('/media/' + m.id, { method: 'DELETE' }); await reload(); } catch (x) { setE(x.message); } finally { setDeletingId(''); } } }}>{deletingId === m.id ? 'Deleting…' : 'Delete'}</button>]]} /></>);
 }
 export function BrowserPerms() {
   const [st, setSt] = useState({}), [stream, setStream] = useState(null), [e, setE] = useState(''), [info, setInfo] = useState({}), v = useRef();
@@ -61,8 +61,8 @@ export function BrowserPerms() {
     <Card title="Browser and screen"><dl>{Object.entries(info).map(([k, val]) => <React.Fragment key={k}><dt>{k}</dt><dd>{val}</dd></React.Fragment>)}</dl></Card></>);
 }
 export function Notifications() {
-  const { data, error, reload } = useApi('/me/notifications', 15000);
-  return (<><h1>Notifications</h1><Err e={error} /><Table rows={data} empty="No notifications." cols={[['When', n => ago(n.created_at)], ['Message', n => <><b>{n.title}</b><br />{n.body}</>], ['', n => !n.read_at && <button className="btn ghost" onClick={async () => { await api(`/me/notifications/${n.id}/read`, { method: 'POST' }); reload(); }}>Mark read</button>]]} /></>);
+  const { data, error, reload } = useApi('/me/notifications', 15000); const [busyId, setBusyId] = useState(''), [e, setE] = useState('');
+  return (<><h1>Notifications</h1><Err e={error || e} /><Table rows={data} empty="No notifications." cols={[['When', n => ago(n.created_at)], ['Message', n => <><b>{n.title}</b><br />{n.body}</>], ['', n => !n.read_at && <button className="btn ghost" disabled={!!busyId} onClick={async () => { setBusyId(n.id); setE(''); try { await api('/me/notifications/' + n.id + '/read', { method: 'POST' }); await reload(); } catch (x) { setE(x.message); } finally { setBusyId(''); } }}>{busyId === n.id ? 'Saving…' : 'Mark read'}</button>]]} /></>);
 }
 export function SecurityPage() {
   const { data, error } = useApi('/me/security', 30000); const { data: devs } = useApi('/devices', 30000);
@@ -72,9 +72,9 @@ export function SecurityPage() {
     <Card title="Account activity"><Table rows={data?.activity} cols={[['When', a => new Date(a.created_at).toLocaleString()], ['Action', a => a.action]]} /></Card></>);
 }
 export function Account() {
-  const { me, loadMe, logout } = useMe(); const [n, setN] = useState(me.display_name || ''), [c, setC] = useState(''), [e, setE] = useState(''), [m, setM] = useState('');
+  const { me, loadMe, logout } = useMe(); const [n, setN] = useState(me.display_name || ''), [c, setC] = useState(''), [e, setE] = useState(''), [m, setM] = useState(''), [busy, setBusy] = useState(false);
   return (<><h1>Account</h1><Err e={e} />{m && <p className="ok">{m}</p>}
-    <Card title="Profile"><p>{me.email} · {me.email_verified ? 'Email verified' : 'Email not verified'}</p><form className="inline" onSubmit={async (ev) => { ev.preventDefault(); try { await api('/me', { method: 'PATCH', body: { display_name: n } }); await loadMe(); setM('Profile saved.'); } catch (x) { setE(x.message); } }}><input value={n} required maxLength={60} placeholder="Display name" onChange={x => setN(x.target.value)} /><button className="btn">Save changes</button></form></Card>
+    <Card title="Profile"><p>{me.email} · {me.email_verified ? 'Email verified' : 'Email not verified'}</p><form className="inline" onSubmit={async (ev) => { ev.preventDefault(); if (busy) return; setBusy(true); setE(''); try { await api('/me', { method: 'PATCH', body: { display_name: n } }); await loadMe(); setM('Profile saved.'); } catch (x) { setE(x.message); } finally { setBusy(false); } }}><input value={n} required maxLength={60} placeholder="Display name" onChange={x => setN(x.target.value)} /><button className="btn" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></form></Card>
     <Card title="Delete account"><p className="small muted">Deletes your account, devices, logs and uploaded media permanently.</p><form className="inline" onSubmit={async (ev) => { ev.preventDefault(); try { await api('/me', { method: 'DELETE', body: { confirm: c } }); tokens.clear(); logout(); } catch (x) { setE(x.message); } }}><input placeholder="Type DELETE" value={c} onChange={x => setC(x.target.value)} /><button className="btn danger" disabled={c !== 'DELETE'}>Delete account</button></form></Card></>);
 }
 
