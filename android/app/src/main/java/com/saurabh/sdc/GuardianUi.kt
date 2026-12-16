@@ -101,7 +101,7 @@ fun ChildGuardianSection(deviceId: String, activeLinks: Int) {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
         }
         SetupStep("Device admin · remote lock", admin.value) { context.startActivity(Guardian.deviceAdminIntent(context)) }
-        RuleLine("Uninstall protection", if (owner.value) "On" else "Off · set up from a computer")
+        RuleLine("Uninstall protection", if (owner.value) "On" else "Off · needs a computer")
         RuleLine("Protection service", if (GuardianService.running) "Running" else "Starting…")
 
         if (owner.value && !policy.strict) {
