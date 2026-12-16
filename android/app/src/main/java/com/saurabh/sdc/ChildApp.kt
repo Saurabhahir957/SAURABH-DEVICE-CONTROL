@@ -272,7 +272,7 @@ private fun ChildHome(d: ChildData, act: Act, go: (String) -> Unit, scan: () -> 
                 SdcIcons.Shield, Glass.Cyan) { go("rules") },
             Tile("Setup checklist", "${d.stepsDone} of ${d.steps.size} done", Icons.Rounded.CheckCircle, if (d.stepsDone == d.steps.size) Glass.Good else Glass.Warn,
                 badge = (d.steps.size - d.stepsDone).takeIf { it > 0 }?.toString()) { go("setup") },
-            Tile("What's shared", "Messages and photos never", SdcIcons.Eye, Glass.Teal) { go("shared") },
+            Tile("What's shared", "Screen time only", SdcIcons.Eye, Glass.Teal) { go("shared") },
             Tile("Family link", if (d.activeLinks > 0) "Connected to ${d.activeLinks} parent" + (if (d.activeLinks > 1) "s" else "") else "Not connected", SdcIcons.Family, Glass.Violet) { go("family") },
             Tile("This phone", if (d.deviceId.isBlank()) "Not registered" else "Registered", SdcIcons.Phone, Glass.Indigo) { go("device") },
             if (!d.strict) Tile("Daily total", if (d.consent) "Sharing allowed" else "Not shared", SdcIcons.Chart, Glass.Cyan) { go("daily") } else null,
@@ -309,7 +309,7 @@ private fun ChildHeroCard(d: ChildData) {
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MiniStat("Daily limit", if (!d.strict) "None" else p.dailyLimitMinutes?.let { shortMinutes(it) + if (p.extraMinutes > 0) " +${p.extraMinutes}m" else "" } ?: "None")
+                MiniStat("Daily limit", if (!d.strict) "None" else p.dailyLimitMinutes?.let { shortMinutes(it) + if (p.extraMinutes > 0) " + ${p.extraMinutes}m extra" else "" } ?: "None")
                 MiniStat("Bedtime", if (!d.strict) "None" else p.bedtimes.firstOrNull()?.let { "${it.first}–${it.second}" } ?: "None")
                 MiniStat("Setup", "${d.stepsDone} of ${d.steps.size} done", if (d.stepsDone == d.steps.size) Glass.Good else Glass.Warn)
             }

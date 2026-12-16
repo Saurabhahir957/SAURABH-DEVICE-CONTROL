@@ -237,7 +237,7 @@ private fun ParentHome(d: ParentData, act: Act, go: (String) -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(greeting(), style = MaterialTheme.typography.bodySmall, color = Glass.Muted)
-                Text("Family dashboard", style = MaterialTheme.typography.titleLarge, color = Glass.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Dashboard", style = MaterialTheme.typography.titleLarge, color = Glass.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             CircleIconButton(Icons.Rounded.Notifications, "Notifications", d.unread) { go("notifications") }
             Spacer(Modifier.width(8.dp))
