@@ -63,12 +63,12 @@ private suspend fun <T> onIo(block: () -> T): T = withContext(Dispatchers.IO) { 
 @Composable
 fun ParentFamilyApp() {
     var authenticated by remember { mutableStateOf(!Store.access.isNullOrBlank()) }
-    var welcomed by remember { mutableStateOf(false) }
+    var welcomed by remember { mutableStateOf(Store.welcomed) }
     val screen = when { !authenticated -> 0; !welcomed -> 1; else -> 2 }
     AnimatedContent(targetState = screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "parent-app-navigation") { target ->
         when (target) {
             0 -> AuthPanel("SDC Parent", onAuthenticated = { authenticated = true; welcomed = false })
-            1 -> PremiumWelcomeScreen("PARENT CONSOLE", "Your family, clearly connected.", "Manage invitations, review approved device information and stay in control of family connections.", onContinue = { welcomed = true })
+            1 -> PremiumWelcomeScreen("PARENT CONSOLE", "Your family, clearly connected.", "Link your child's phone, set screen-time rules and see their activity in one place.", onContinue = { Store.welcomed = true; welcomed = true })
             else -> ParentDashboard(onLogout = { FamilyApi.logout(); authenticated = false; welcomed = false })
         }
     }
@@ -78,12 +78,12 @@ fun ParentFamilyApp() {
 fun ChildFamilyApp() {
     val context = LocalContext.current
     var authenticated by remember { mutableStateOf(!Store.access.isNullOrBlank()) }
-    var welcomed by remember { mutableStateOf(false) }
+    var welcomed by remember { mutableStateOf(Store.welcomed) }
     val screen = when { !authenticated -> 0; !welcomed -> 1; else -> 2 }
     AnimatedContent(targetState = screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "child-app-navigation") { target ->
         when (target) {
             0 -> AuthPanel("SDC Child Guardian", onAuthenticated = { authenticated = true; welcomed = false })
-            1 -> PremiumWelcomeScreen("CHILD COMPANION", "Your device and your family's rules.", "See your parent's rules, what is shared with your parent, and your family connections.", onContinue = { welcomed = true })
+            1 -> PremiumWelcomeScreen("CHILD COMPANION", "Your device and your family's rules.", "See your parent's rules and exactly what this phone shares with them.", onContinue = { Store.welcomed = true; welcomed = true })
             else -> ChildDashboard(onLogout = { DailyScreenTimeSync.disable(context); DeviceStatusSync.disable(context); FamilyApi.logout(); authenticated = false; welcomed = false })
         }
     }
@@ -106,9 +106,8 @@ private fun PremiumWelcomeScreen(kicker: String, headline: String, description: 
         Text(description, style = MaterialTheme.typography.bodyLarge, color = Premium.Muted)
         Spacer(Modifier.height(28.dp))
         PremiumCard {
-            Text("Designed around clarity and consent", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Text("Every section is clearly labelled. You stay informed about account status, connected devices and sharing permissions.", color = Premium.Muted)
+            Text("Visible to everyone in the family", style = MaterialTheme.typography.titleMedium)
+            Text("The child phone always shows a notification while rules are on, and lists everything the parent can see.", color = Premium.Muted)
         }
         Spacer(Modifier.height(22.dp))
         PremiumPrimaryButton("Continue to dashboard", true, onContinue)
@@ -121,6 +120,7 @@ private fun AuthPanel(title: String, onAuthenticated: () -> Unit) {
     var registering by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var isError by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(
@@ -130,26 +130,25 @@ private fun AuthPanel(title: String, onAuthenticated: () -> Unit) {
         Spacer(Modifier.height(28.dp))
         PremiumBrandMark()
         PremiumEyebrow("SECURE FAMILY PLATFORM")
-        Text("Welcome back", style = MaterialTheme.typography.headlineMedium, color = Premium.Text)
-        Text("A clearer, safer way to stay connected. Sign in to continue to $title.", color = Premium.Muted, style = MaterialTheme.typography.bodyLarge)
+        Text(if (registering) "Create your account" else "Welcome back", style = MaterialTheme.typography.headlineMedium, color = Premium.Text)
+        Text(if (registering) "Create an account to use $title." else "Sign in to continue to $title.", color = Premium.Muted, style = MaterialTheme.typography.bodyLarge)
         PremiumCard {
-            PremiumSectionHeader("ACCOUNT ACCESS", "Sign in to your space", "Your credentials stay within the secure sign-in flow.")
             OutlinedTextField(email, { email = it }, label = { Text("Email address") }, singleLine = true, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Premium.Blue, unfocusedBorderColor = Premium.Edge, focusedLabelColor = Premium.Blue, cursorColor = Premium.Blue))
             OutlinedTextField(
                 password, { password = it }, label = { Text("Password") }, singleLine = true,
                 visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "HIDE" else "SHOW") } },
+                trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "Hide" else "Show") } },
+                supportingText = if (registering) ({ Text("At least 10 characters with uppercase, lowercase and a number.") }) else null,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(15.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Premium.Blue, unfocusedBorderColor = Premium.Edge, focusedLabelColor = Premium.Blue, cursorColor = Premium.Blue)
             )
-            if (message.isNotBlank()) Text(message, color = if (message.contains("failed", true) || message.contains("invalid", true)) Premium.Bad else Premium.Blue)
-            Spacer(Modifier.height(10.dp))
+            if (message.isNotBlank()) Text(message, color = if (isError) Premium.Bad else Premium.Good)
             PremiumPrimaryButton(
-                text = if (busy) "Please wait…" else if (registering) "Create account" else "Sign in securely",
-                enabled = !busy && email.contains("@") && password.length >= 10
+                text = if (busy) "Please wait…" else if (registering) "Create account" else "Sign in",
+                enabled = !busy && email.contains("@") && (if (registering) password.length >= 10 else password.isNotEmpty())
             ) {
-                busy = true; message = ""
+                busy = true; message = ""; isError = false
                 scope.launch {
                     try {
                         if (registering) {
@@ -159,19 +158,13 @@ private fun AuthPanel(title: String, onAuthenticated: () -> Unit) {
                             onIo { Api.login(email.trim(), password) }
                             onAuthenticated()
                         }
-                    } catch (e: Exception) { message = e.message ?: "Authentication failed" }
+                    } catch (e: Exception) { isError = true; message = e.message ?: "Sign-in failed. Check your email and password." }
                     finally { busy = false }
                 }
             }
             TextButton(onClick = { registering = !registering; message = "" }) {
-                Text(if (registering) "Already registered? Sign in" else "New here? Create an account")
+                Text(if (registering) "Already have an account? Sign in" else "New here? Create an account")
             }
-        }
-        Text("Password must contain at least 10 characters, uppercase, lowercase and a number.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("●", color = Premium.Good)
-            Spacer(Modifier.width(8.dp))
-            Text("Your account is protected by secure sign-in.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -192,16 +185,8 @@ private fun ParentDashboard(onLogout: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var confirmUnlink by remember { mutableStateOf("") }
 
-    fun loadLinks() {
-        scope.launch {
-            try {
-                val result = onIo { FamilyApi.links() }
-                links = result.optJSONArray("parent_links") ?: JSONArray()
-                notifications = onIo { FamilyApi.notifications() }
-            } catch (e: Exception) { message = e.message ?: "Could not load family dashboard" }
-        }
-    }
     fun loadChild(id: String) {
         selectedLink = id
         scope.launch {
@@ -214,6 +199,17 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                 checkins = onIo { FamilyApi.checkins(id) }
                 message = ""
             } catch (e: Exception) { message = e.message ?: "Could not load child details" }
+        }
+    }
+    fun loadLinks() {
+        scope.launch {
+            try {
+                val result = onIo { FamilyApi.links() }
+                links = result.optJSONArray("parent_links") ?: JSONArray()
+                notifications = onIo { FamilyApi.notifications() }
+                // With a single child there is nothing to choose, so open their details straight away.
+                if (selectedLink.isBlank() && links.length() == 1) loadChild(links.optJSONObject(0)?.optString("id").orEmpty())
+            } catch (e: Exception) { message = e.message ?: "Could not load family dashboard" }
         }
     }
     LaunchedEffect(selectedLink) {
@@ -233,21 +229,21 @@ private fun ParentDashboard(onLogout: () -> Unit) {
 
     LaunchedEffect(Unit) { loadLinks() }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PremiumDashboardHeader(
             role = "PARENT CONSOLE",
             headline = "Family dashboard",
-            subtitle = "Create trusted family links, review approved device information and manage permissions with clarity.",
+            subtitle = "Link your child's phone, set rules and see today's activity.",
             firstLabel = "Linked children",
             firstValue = links.length().toString(),
             secondLabel = "Notifications",
             secondValue = notifications.length().toString()
         )
-        PremiumSectionHeader("OVERVIEW", "Your family space", "Manage invitations, linked devices and account activity in one place.")
-        PremiumSectionHeader("CONNECTIONS", "Connect a child account", "Create a one-time invitation that the child accepts on their own device.")
+        PremiumSectionHeader("CONNECT", if (links.length() == 0) "Link your child's phone" else "Link another child",
+            "Create a one-time QR code, then scan it in SDC Child Guardian on the child's phone.")
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Link a child account", style = MaterialTheme.typography.titleLarge)
                 Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true; message = ""
                     scope.launch {
@@ -260,13 +256,13 @@ private fun ParentDashboard(onLogout: () -> Unit) {
                     val token = data.optString("token")
                     val qr = remember(token) { makeQr(token) }
                     qr?.let { Image(it.asImageBitmap(), "One-time family invitation QR", Modifier.size(190.dp).align(Alignment.CenterHorizontally)) }
-                    Text("One-time code: $token", style = MaterialTheme.typography.bodySmall)
+                    Text("Code: $token", style = MaterialTheme.typography.bodySmall, color = Premium.Muted)
                     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("SDC one-time invitation code", token))
                         message = "One-time code copied. It expires in 10 minutes."
                     }) { Text("Copy one-time code") }
-                    Text("Expires: " + data.optString("expires_at"), style = MaterialTheme.typography.bodySmall)
+                    Text("Expires " + Fmt.time(data.optString("expires_at")).substringAfter(", "), style = MaterialTheme.typography.bodySmall, color = Premium.Warn)
                     Button(modifier = Modifier.fillMaxWidth(), onClick = {
                         val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "SDC family invitation code: $token") }
                         context.startActivity(Intent.createChooser(share, "Share family invitation"))
@@ -276,25 +272,21 @@ private fun ParentDashboard(onLogout: () -> Unit) {
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            PremiumSectionHeader("FAMILY", "Linked children", "Open a connection to review the information that has been approved.")
+            PremiumSectionHeader("FAMILY", "Linked children", "Tap a child to see their rules and activity.", Modifier.weight(1f))
             TextButton(onClick = { loadLinks() }) { Text("Refresh") }
         }
-        if (links.length() == 0) Text("No child account linked yet.")
+        if (links.length() == 0) Text("No child linked yet. Create a QR code above to start.", color = Premium.Muted)
         for (i in 0 until links.length()) {
             val link = links.optJSONObject(i) ?: JSONObject()
             val id = link.optString("id")
             Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Child account · " + link.optString("child_user_id").take(8), style = MaterialTheme.typography.titleMedium)
-                    Text("Status: " + link.optString("status") + " · Linked: " + link.optString("accepted_at"))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { loadChild(id) }) { Text("Open dashboard") }
-                        TextButton(onClick = {
-                            scope.launch {
-                                try { onIo { FamilyApi.revokeLink(id) }; loadLinks(); if (selectedLink == id) selectedLink = ""; message = "Family link ended." }
-                                catch (e: Exception) { message = e.message ?: "Could not unlink" }
-                            }
-                        }) { Text("Unlink") }
+                    Text("Child " + (i + 1) + " · account " + link.optString("child_user_id").take(8), style = MaterialTheme.typography.titleMedium)
+                    Text(Fmt.label(link.optString("status")) + " · linked " + Fmt.time(link.optString("accepted_at")), color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (selectedLink == id) OutlinedButton(onClick = { selectedLink = "" }, modifier = Modifier.weight(1f)) { Text("Hide details") }
+                        else Button(onClick = { loadChild(id) }, modifier = Modifier.weight(1f)) { Text("View details") }
+                        TextButton(onClick = { confirmUnlink = id }) { Text("Unlink", color = Premium.Bad) }
                     }
                 }
             }
@@ -302,81 +294,100 @@ private fun ParentDashboard(onLogout: () -> Unit) {
 
         if (selectedLink.isNotBlank()) {
             ParentGuardianPanel(selectedLink)
-            PremiumSectionHeader("DEVICE OVERVIEW", "Child device details", "Only information shared by the linked child account appears here.")
-            if (devices.length() == 0) Text("No device registered on this child account.")
+            PremiumSectionHeader("DEVICE", "Child's phone", "Basic status sent by the child's phone.")
+            if (devices.length() == 0) Text("No phone registered yet. Ask your child to tap Register this phone in SDC Child Guardian.", color = Premium.Muted)
             for (i in 0 until devices.length()) {
                 val d = devices.optJSONObject(i) ?: JSONObject()
                 Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(d.optString("name"), style = MaterialTheme.typography.titleMedium)
-                        Text(d.optString("manufacturer") + " " + d.optString("model") + " · Android " + d.optString("os_version"))
+                        Text(d.optString("manufacturer").replaceFirstChar { it.uppercase() } + " " + d.optString("model") + " · Android " + d.optString("os_version"), color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PremiumFeatureTile("Battery", if (d.isNull("battery_pct")) "Not reported" else d.optInt("battery_pct").toString() + "% · auto sync", "🔋", Modifier.weight(1f))
-                            PremiumFeatureTile("Storage", d.optLong("storage_free_mb").toString() + " MB free", "▣", Modifier.weight(1f))
+                            PremiumFeatureTile("Battery", if (d.isNull("battery_pct")) "Not reported" else d.optInt("battery_pct").toString() + "%", "🔋", Modifier.weight(1f))
+                            PremiumFeatureTile("Storage", if (d.isNull("storage_free_mb")) "Not reported" else String.format(Locale.US, "%.1f GB free", d.optLong("storage_free_mb") / 1024.0), "▣", Modifier.weight(1f))
                         }
-                        Text("Last update: " + d.optString("last_seen_at"))
-                        Text("Connection: " + if (d.optBoolean("approved")) "Registered" else "Pending")
+                        RuleLine("Last update", Fmt.time(d.optString("last_seen_at")))
+                        RuleLine("Registration", if (d.optBoolean("approved")) "Registered" else "Pending")
                     }
                 }
             }
-            Text("Permission status", style = MaterialTheme.typography.titleMedium)
-            for (i in 0 until permissions.length()) {
-                val p = permissions.optJSONObject(i) ?: JSONObject()
-                Text(p.optString("permission") + ": " + p.optString("status") + " · " + p.optString("updated_at"))
+            PremiumCard {
+                PremiumSectionHeader("SHARING", "Permissions on the child's phone")
+                if (permissions.length() == 0 && screenTimeConsents.length() == 0) Text("Nothing reported yet.", color = Premium.Muted)
+                for (i in 0 until permissions.length()) {
+                    val p = permissions.optJSONObject(i) ?: JSONObject()
+                    RuleLine(Fmt.label(p.optString("permission")), Fmt.label(p.optString("status")))
+                }
+                for (i in 0 until screenTimeConsents.length()) {
+                    val consent = screenTimeConsents.optJSONObject(i) ?: JSONObject()
+                    RuleLine("Daily total sharing", if (consent.optString("status") == "granted") "Allowed" else "Not allowed")
+                }
             }
-            Text("Daily screen-time consent", style = MaterialTheme.typography.titleSmall)
-            if (screenTimeConsents.length() == 0) Text("No child approval recorded yet.")
-            for (i in 0 until screenTimeConsents.length()) {
-                val consent = screenTimeConsents.optJSONObject(i) ?: JSONObject()
-                Text("Device " + consent.optString("device_id").take(8) + " · " + consent.optString("status") + " · " + consent.optString("updated_at"))
-            }
-            Text("Daily screen-time totals", style = MaterialTheme.typography.titleMedium)
-            if (reports.length() == 0) Text("No screen-time report yet. Child must enable Usage Access and choose to sync a daily total.")
-            for (i in 0 until reports.length()) {
-                val item = reports.optJSONObject(i) ?: JSONObject()
-                Text(item.optString("report_date") + " · " + item.optInt("total_minutes") + " minutes")
-            }
-            Text("Child check-ins", style = MaterialTheme.typography.titleMedium)
-            if (checkins.length() == 0) Text("No check-ins yet.")
-            for (i in 0 until checkins.length()) {
-                val item = checkins.optJSONObject(i) ?: JSONObject()
-                Text(item.optString("message") + " · " + item.optString("created_at"))
+            PremiumCard {
+                PremiumSectionHeader("CHECK-INS", "Messages from your child")
+                if (checkins.length() == 0) Text("No check-ins yet.", color = Premium.Muted)
+                for (i in 0 until checkins.length()) {
+                    val item = checkins.optJSONObject(i) ?: JSONObject()
+                    val sos = item.optString("message").startsWith("SOS", true)
+                    RuleLine(if (sos) "Help requested" else item.optString("message"), Fmt.time(item.optString("created_at")))
+                }
+                if (reports.length() > 0) {
+                    Text("Shared daily totals", style = MaterialTheme.typography.titleSmall)
+                    for (i in 0 until minOf(reports.length(), 7)) {
+                        val item = reports.optJSONObject(i) ?: JSONObject()
+                        RuleLine(Fmt.day(item.optString("report_date")), Fmt.minutes(item.optInt("total_minutes")))
+                    }
+                }
             }
             TextButton(onClick = { loadChild(selectedLink) }) { Text("Refresh child details") }
         }
 
-        PremiumSectionHeader("ACTIVITY", "Notifications (" + notifications.length() + ")")
+        val unread = (0 until notifications.length()).count { notifications.optJSONObject(it)?.isNull("read_at") == true }
+        PremiumSectionHeader("ALERTS", "Notifications", if (unread > 0) "$unread unread" else "All caught up")
+        if (notifications.length() == 0) Text("No notifications yet.", color = Premium.Muted)
         for (i in 0 until notifications.length()) {
             val n = notifications.optJSONObject(i) ?: JSONObject()
             Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(n.optString("title"), style = MaterialTheme.typography.titleSmall)
-                    Text(n.optString("body"))
-                    Text(n.optString("created_at"), style = MaterialTheme.typography.bodySmall)
+                    Text(n.optString("body"), style = MaterialTheme.typography.bodyMedium)
+                    Text(Fmt.time(n.optString("created_at")), style = MaterialTheme.typography.bodySmall, color = Premium.Muted)
                     if (n.isNull("read_at")) TextButton(onClick = {
                         scope.launch {
                             try { onIo { FamilyApi.markNotificationRead(n.optString("id")) }; loadLinks() }
                             catch (e: Exception) { message = e.message ?: "Could not mark notification as read" }
                         }
-                    }) { Text("Mark as read") } else Text("Read", color = AppBlue)
+                    }) { Text("Mark as read") } else Text("Read", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
         if (showSettings) {
-            Card(colors = CardDefaults.cardColors(containerColor = AppPanel)) {
+            Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Account and security", style = MaterialTheme.typography.titleMedium)
-                    Text("Account settings and security history")
-                    Button(onClick = {
-                        scope.launch { try { val s = onIo { FamilyApi.security() }; message = "Security events loaded: " + s.optJSONArray("logins")?.length().orZero() } catch (e: Exception) { message = e.message ?: "Security details unavailable" } }
-                    }) { Text("Load security history") }
+                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                        scope.launch { try { val s = onIo { FamilyApi.security() }; message = "Recent sign-ins on this account: " + s.optJSONArray("logins")?.length().orZero() } catch (e: Exception) { message = e.message ?: "Could not load security history" } }
+                    }) { Text("Check recent sign-ins") }
                     TextButton(onClick = { showDeleteDialog = true }) { Text("Delete account and data", color = MaterialTheme.colorScheme.error) }
                     TextButton(onClick = { onLogout() }) { Text("Sign out") }
                 }
             }
         }
         TextButton(onClick = { showSettings = !showSettings }) { Text(if (showSettings) "Hide account settings" else "Account settings") }
-        if (message.isNotBlank()) Text(message, color = AppBlue)
+    }
+    StatusBanner(message) { message = "" }
+    }
+    if (confirmUnlink.isNotBlank()) ConfirmDialog(
+        title = "Unlink this child?",
+        body = "Their rules stop right away and you will no longer see their activity. You'll need a new QR code to link again.",
+        confirm = "Unlink",
+        onDismiss = { confirmUnlink = "" }
+    ) {
+        val id = confirmUnlink
+        scope.launch {
+            try { onIo { FamilyApi.revokeLink(id) }; if (selectedLink == id) selectedLink = ""; loadLinks(); message = "Child unlinked." }
+            catch (e: Exception) { message = e.message ?: "Could not unlink" }
+        }
     }
     if (showDeleteDialog) DeleteAccountDialog(
         busy = busy,
@@ -419,11 +430,12 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     var dailyAutoShare by remember { mutableStateOf(Store.dailyScreenTimeSync) }
     var screenTimeConsent by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var confirmEnd by remember { mutableStateOf("") }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (!result.contents.isNullOrBlank()) {
             inviteCode = normalizeInvitationCode(result.contents)
             message = if (inviteCode.length in 40..60)
-                "QR scanned successfully. Check the code, then tap Accept invitation & connect."
+                "QR code scanned. Tap Connect to parent to finish."
             else "This QR does not contain a valid SDC invitation code. Ask the parent to create a fresh QR."
         } else {
             message = "QR scan cancelled. You can enter the one-time code manually."
@@ -443,45 +455,39 @@ private fun ChildDashboard(onLogout: () -> Unit) {
     LaunchedEffect(Unit) { DeviceStatusSync.enable(context); refreshLinks() }
 
     val activeLinks = (0 until childLinks.length()).count { childLinks.optJSONObject(it)?.optString("status") == "active" }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val strict = Guardian.isStrict()
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PremiumDashboardHeader(
             role = "CHILD COMPANION",
-            headline = "Your device. Your choices.",
-            subtitle = "See your connection status, review permissions and decide what information you share.",
+            headline = if (strict) "Your parent's rules are on" else "Your phone, your family",
+            subtitle = if (strict) "Everything your parent can see and control is listed on this screen." else "See your family connection and choose what this phone shares.",
             firstLabel = "Family connections",
             firstValue = activeLinks.toString(),
             secondLabel = "Device registered",
             secondValue = if (deviceId.isBlank()) "No" else "Yes"
         )
-        PremiumSectionHeader("QUICK OVERVIEW", "Device features", "Each feature has its own status card. Unavailable features are clearly marked.")
+        PremiumSectionHeader("AT A GLANCE", "What's shared right now")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PremiumFeatureTile("Battery", "Automatic status sync", "🔋", Modifier.weight(1f))
-            PremiumFeatureTile("Location", if (Guardian.isStrict() && Guardian.cachedPolicy().locationEnabled) "Shared with parent" else "Not shared", "⌖", Modifier.weight(1f))
+            PremiumFeatureTile("App activity", if (strict) "Shared with parent" else "Not shared", "◷", Modifier.weight(1f))
+            PremiumFeatureTile("Location", if (strict && Guardian.cachedPolicy().locationEnabled) "Shared with parent" else "Not shared", "⌖", Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PremiumFeatureTile("Gallery", "Not available in this build", "▧", Modifier.weight(1f))
-            PremiumFeatureTile("Camera", "Not available in this build", "◎", Modifier.weight(1f))
+            PremiumFeatureTile("Battery", if (deviceId.isBlank()) "Not shared" else "Shared with parent", "🔋", Modifier.weight(1f))
+            PremiumFeatureTile("Messages & photos", "Never shared", "✕", Modifier.weight(1f))
         }
         ChildGuardianSection(deviceId, activeLinks)
-        PremiumSectionHeader("YOUR SPACE", "Device & sharing controls", "Your device, your permissions and your decisions.")
-        Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                PremiumSectionHeader("CONNECTION", "Family connection status")
-                Text(if (activeLinks > 0) "Family link active — $activeLinks parent account(s) connected. This does not mean live device monitoring is running." else "Not connected — no parent account is linked.")
-                Text("This status remains visible. You can review and end each family link below.")
-            }
-        }
-
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PremiumSectionHeader("FAMILY LINK", "Connect to a parent", "Scan a one-time QR invitation or enter the code you received.")
+                PremiumSectionHeader("FAMILY LINK", if (activeLinks > 0) "Connected to $activeLinks parent" + (if (activeLinks > 1) "s" else "") else "Connect to a parent",
+                    if (activeLinks > 0) "To add another parent, scan their QR code." else "Scan the QR code shown in your parent's SDC Parent app.")
                 Button(modifier = Modifier.fillMaxWidth(), onClick = {
                     qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan your parent's SDC invitation").setBeepEnabled(false).setOrientationLocked(false))
-                }) { Text("Scan parent QR invitation") }
+                }) { Text("Scan parent's QR code") }
                 OutlinedTextField(
                     inviteCode,
                     { inviteCode = it },
-                    label = { Text("Or enter one-time invitation code") },
+                    label = { Text("Or paste the code") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -491,13 +497,13 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                         message = "Invalid invitation code. Paste the full one-time code or scan the parent's QR again."
                     } else {
                         busy = true
-                        message = "Connecting securely… please wait."
+                        message = "Connecting…"
                         scope.launch {
                             try {
                                 val accepted = onIo { FamilyApi.acceptInvite(code) }
                                 inviteCode = ""
                                 message = if (accepted.optString("status") == "active")
-                                    "Connected successfully! Your family link is active. You can end it any time."
+                                    "Connected to your parent."
                                 else "Invitation accepted. Refreshing family connection status…"
                                 refreshLinks()
                             } catch (e: Exception) {
@@ -513,19 +519,16 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                             } finally { busy = false }
                         }
                     }
-                }) { Text(if (busy) "Connecting…" else "Accept invitation & connect") }
-                if (message.isNotBlank()) {
-                    Text(message, color = if (message.contains("failed", true) || message.contains("invalid", true) || message.contains("expired", true) || message.contains("error", true)) MaterialTheme.colorScheme.error else AppBlue)
-                }
-                Text("Accept only an invitation from a parent or guardian you know.")
+                }) { Text(if (busy) "Connecting…" else "Connect to parent") }
+                Text("Only accept a code from your own parent or guardian.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PremiumSectionHeader("DEVICE", "This device", "Register this phone to share its basic device status.")
-                Text(if (deviceId.isBlank()) "This phone is not registered yet." else "Device linked · ID " + deviceId.take(8))
-                Button(enabled = !busy && deviceId.isBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
+                PremiumSectionHeader("DEVICE", "This phone", if (deviceId.isBlank()) "Register this phone so your parent's rules can apply to it." else "")
+                Text(if (deviceId.isBlank()) "Not registered yet." else "Registered · ID " + deviceId.take(8), color = if (deviceId.isBlank()) Premium.Warn else Premium.Good)
+                if (deviceId.isBlank()) Button(enabled = !busy && activeLinks > 0, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
                     scope.launch {
                         try {
@@ -535,23 +538,22 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                             onIo { FamilyApi.heartbeat(deviceId, Perms.deviceInfo(context)) }
                             DeviceStatusSync.enable(context)
                             GuardianService.start(context, syncNow = true)
-                            message = "This phone is registered. Basic device status will sync automatically."
+                            message = "This phone is registered."
                             refreshLinks()
                         } catch (e: Exception) { message = e.message ?: "Device registration failed" }
                         finally { busy = false }
                     }
                 }) { Text("Register this phone") }
-                Text("Basic device status syncs automatically in the background. Android may delay background work to protect battery life.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
+                if (deviceId.isBlank() && activeLinks == 0) Text("Connect to a parent first.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
+                else Text("Battery and storage sync in the background. Android may delay this to save battery.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PremiumSectionHeader("PRIVACY", "Permission centre", "You decide which optional information can be shared.")
-                Text("You decide what this phone shares. Your choice is saved to your account and shown on the linked parent's dashboard.")
-                Text("Daily screen-time total", style = MaterialTheme.typography.titleMedium)
-                Text("Shares one total number of minutes per day only. It does not share app names, websites, messages, photos or activity details.")
-                Text("Approval: " + if (screenTimeConsent) "Allowed" else "Not allowed")
+                PremiumSectionHeader("OPTIONAL", "Share a daily total", "One number of minutes per day. No app names, websites, messages or photos.")
+                if (strict) Text("Strict mode already shares app usage with your parent. This option is only for when strict mode is off.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
+                RuleLine("Your choice", if (screenTimeConsent) "Allowed" else "Not allowed")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         enabled = !busy && deviceId.isNotBlank() && activeLinks > 0 && !screenTimeConsent,
@@ -562,7 +564,7 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                                 try {
                                     onIo { FamilyApi.setScreenTimeConsent(deviceId, true) }
                                     screenTimeConsent = true
-                                    message = "You allowed sharing of the daily screen-time total. Automatic sharing remains off until you enable it."
+                                    message = "Daily total sharing allowed. Turn on automatic sharing below if you want it."
                                 } catch (e: Exception) { message = e.message ?: "Could not save permission" }
                                 finally { busy = false }
                             }
@@ -579,35 +581,30 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                                     DailyScreenTimeSync.disable(context)
                                     dailyAutoShare = false
                                     screenTimeConsent = false
-                                    message = "Permission declined/revoked. Screen-time sharing is stopped."
+                                    message = "Daily total sharing stopped."
                                 } catch (e: Exception) { message = e.message ?: "Could not update permission" }
                                 finally { busy = false }
                             }
                         }
-                    ) { Text("Decline / Revoke") }
+                    ) { Text("Stop sharing") }
                 }
-                if (deviceId.isBlank()) Text("Register this phone first to manage permissions.", color = AppBlue)
-                else if (activeLinks == 0) Text("Connect to a parent account before allowing sharing.", color = AppBlue)
-                Text("You can change this decision any time.", style = MaterialTheme.typography.bodySmall)
+                if (deviceId.isBlank()) Text("Register this phone first.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
+                else if (activeLinks == 0) Text("Connect to a parent first.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
+                else Text("You can change this any time.", color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PremiumSectionHeader("WELLBEING", "Screen-time summary", "Optional daily totals only; no app names or activity details.")
-                Text(if (usageAccess) "Usage Access is enabled." else "Usage Access is off. Enable it in Android Settings before sharing a total.")
-                Text(if (screenTimeConsent) "Your Permission Centre approval is active." else "Permission Centre approval is required before any total can be shared.")
-                Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                PremiumSectionHeader("SCREEN TIME", "Send your daily total")
+                RuleLine("Usage access", if (usageAccess) "On" else "Off")
+                if (!usageAccess) Button(modifier = Modifier.fillMaxWidth(), onClick = {
                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                }) { Text("Open Usage Access settings") }
-                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                    usageAccess = UsageAccess.hasAccess(context)
-                    message = if (usageAccess) "Usage Access permission is enabled." else "Usage Access is still off. No screen-time report can be sent."
-                }) { Text("Refresh permission status") }
+                }) { Text("Turn on usage access") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Automatically share one daily total", style = MaterialTheme.typography.titleSmall)
-                        Text("Optional · uploads the daily total immediately, then refreshes it about every 15 minutes. No app names or activity details.", style = MaterialTheme.typography.bodySmall)
+                        Text("Share automatically", style = MaterialTheme.typography.titleSmall)
+                        Text("Updates about every 15 minutes.", style = MaterialTheme.typography.bodySmall, color = Premium.Muted)
                     }
                     Switch(
                         checked = dailyAutoShare,
@@ -616,76 +613,91 @@ private fun ChildDashboard(onLogout: () -> Unit) {
                             dailyAutoShare = enabled
                             if (enabled && screenTimeConsent) {
                                 DailyScreenTimeSync.enable(context)
-                                message = "Daily aggregate sharing enabled. You can switch it off any time."
+                                message = "Automatic sharing is on."
                             } else {
                                 DailyScreenTimeSync.disable(context)
-                                message = "Automatic daily screen-time sharing stopped."
+                                message = "Automatic sharing is off."
                             }
                         }
                     )
                 }
-                if (dailyAutoShare && !usageAccess) Text("Automatic sharing is paused because Usage Access is off. You can still switch it off here.", color = MaterialTheme.colorScheme.error)
-                Button(enabled = usageAccess && deviceId.isNotBlank() && screenTimeConsent && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                if (dailyAutoShare && !usageAccess) Text("Paused because usage access is off.", color = MaterialTheme.colorScheme.error)
+                OutlinedButton(enabled = usageAccess && deviceId.isNotBlank() && screenTimeConsent && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
                     scope.launch {
                         try {
                             val minutes = onIo { UsageAccess.todayMinutes(context) }
                             val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                             onIo { FamilyApi.submitScreenTime(deviceId, date, minutes) }
-                            message = "Today's total shared: $minutes minutes."
+                            message = "Sent today's total: " + Fmt.minutes(minutes) + "."
                         } catch (e: Exception) { message = e.message ?: "Screen-time report failed" }
                         finally { busy = false }
                     }
-                }) { Text("Share today's total screen-time") }
+                }) { Text("Send today's total now") }
             }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PremiumSectionHeader("SUPPORT", "Check-in and help", "Send a check-in or request help from linked parent accounts.")
+                PremiumSectionHeader("SUPPORT", "Check in or get help", if (activeLinks == 0) "Connect to a parent to use these." else "Your parent gets a notification.")
                 Button(enabled = activeLinks > 0 && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
-                    scope.launch { try { onIo { FamilyApi.sendCheckin() }; message = "Your check-in was sent." } catch (e: Exception) { message = e.message ?: "Check-in failed" } finally { busy = false } }
-                }) { Text("Send 'I am okay' check-in") }
-                OutlinedButton(enabled = activeLinks > 0 && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                    scope.launch { try { onIo { FamilyApi.sendCheckin() }; message = "Check-in sent to your parent." } catch (e: Exception) { message = e.message ?: "Check-in failed" } finally { busy = false } }
+                }) { Text("I'm okay") }
+                OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Premium.Bad), enabled = activeLinks > 0 && !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true
-                    scope.launch { try { onIo { FamilyApi.sendCheckin("SOS: I need help. Please contact me.") }; message = "Your help alert was sent to linked parent account(s)." } catch (e: Exception) { message = e.message ?: "Help alert failed" } finally { busy = false } }
-                }) { Text("Send help alert to parent") }
+                    scope.launch { try { onIo { FamilyApi.sendCheckin("SOS: I need help. Please contact me.") }; message = "Help alert sent to your parent." } catch (e: Exception) { message = e.message ?: "Help alert failed" } finally { busy = false } }
+                }) { Text("I need help") }
             }
         }
 
-        PremiumSectionHeader("TRANSPARENCY", "Feature availability", "See what this app version does and does not share.")
-        FeatureLine("Device status and battery", if (deviceId.isNotBlank()) "Available · update is manual in this build" else "Not registered")
-        FeatureLine("Screen-time", if (usageAccess) "Usage Access enabled · share only when you choose" else "Permission not enabled")
-        FeatureLine("Strict parent rules", if (Guardian.isStrict()) "On · see Parent rules above" else "Off")
-        FeatureLine("App usage and installed apps", if (Guardian.isStrict()) "Shared with parent while strict mode is on" else "Not shared")
-        FeatureLine("Location sharing", if (Guardian.isStrict() && Guardian.cachedPolicy().locationEnabled) "Shared with parent while strict mode is on" else "Not shared")
-        FeatureLine("Camera and screen sessions", "Not included in this release")
-        FeatureLine("Photos and files", "Not included in this release")
-        FeatureLine("Call activity", "Not collected")
-        Text("SDC never collects messages, keystrokes, screenshots, photos, camera or microphone. Android permission prompts cannot be bypassed.")
-        PremiumSectionHeader("FAMILY", "Your family links", "Review or end a connection at any time.")
-        if (childLinks.length() == 0) Text("No parent or guardian linked.")
+        PremiumSectionHeader("TRANSPARENCY", "What SDC shares", "The full list, kept up to date.")
+        FeatureLine("Battery and storage", if (deviceId.isNotBlank()) "Shared automatically" else "Not shared")
+        FeatureLine("App usage and installed apps", if (strict) "Shared while strict mode is on" else "Not shared")
+        FeatureLine("Location", if (strict && Guardian.cachedPolicy().locationEnabled) "Shared while strict mode is on" else "Not shared")
+        FeatureLine("Daily screen-time total", if (dailyAutoShare) "Shared automatically" else if (screenTimeConsent) "Only when you send it" else "Not shared")
+        FeatureLine("Messages, typing, photos, calls", "Never collected")
+        FeatureLine("Camera, microphone, screen", "Never used")
+        PremiumSectionHeader("FAMILY", "Your family links", if (strict) "Links can't be ended while strict mode is on." else "You can end a link at any time.")
+        if (childLinks.length() == 0) Text("No parent linked yet.", color = Premium.Muted)
         for (i in 0 until childLinks.length()) {
             val link = childLinks.optJSONObject(i) ?: JSONObject()
             val id = link.optString("id")
             Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Parent account · " + link.optString("parent_user_id").take(8))
-                    Text("Status: " + link.optString("status"))
+                    Text("Parent " + (i + 1) + " · account " + link.optString("parent_user_id").take(8), style = MaterialTheme.typography.titleMedium)
+                    Text(Fmt.label(link.optString("status")) + " · linked " + Fmt.time(link.optString("accepted_at")), color = Premium.Muted, style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = {
-                        scope.launch { try { onIo { FamilyApi.revokeLink(id) }; DailyScreenTimeSync.disable(context); dailyAutoShare = false; refreshLinks(); message = "Family link ended. Automatic screen-time sharing stopped." } catch (e: Exception) { message = e.message ?: "Could not end link" } }
-                    }) { Text("End this family link") }
+                        if (strict) message = "Strict mode is on. Ask your parent to turn it off before ending this link."
+                        else confirmEnd = id
+                    }) { Text(if (strict) "End link (locked by strict mode)" else "End this link", color = if (strict) Premium.Muted else Premium.Bad) }
                 }
             }
         }
-        TextButton(onClick = { refreshLinks() }) { Text("Refresh family status") }
-        TextButton(onClick = { showDeleteDialog = true }) { Text("Delete account and data", color = MaterialTheme.colorScheme.error) }
+        TextButton(onClick = { refreshLinks() }) { Text("Refresh") }
+        PremiumSectionHeader("ACCOUNT", "Your account", if (strict) "Signing out and deleting are locked while strict mode is on." else "")
         TextButton(onClick = {
-            if (Guardian.isStrict()) message = "Strict mode is on. Ask your parent to turn it off before signing out."
+            if (strict) message = "Strict mode is on. Ask your parent to turn it off before signing out."
             else { context.stopService(Intent(context, GuardianService::class.java)); onLogout() }
-        }) { Text(if (Guardian.isStrict()) "Sign out (locked by strict mode)" else "Sign out") }
-        if (message.isNotBlank()) Text(message, color = AppBlue)
+        }) { Text(if (strict) "Sign out (locked)" else "Sign out", color = if (strict) Premium.Muted else Premium.Deep) }
+        TextButton(onClick = {
+            if (strict) message = "Strict mode is on. Ask your parent to turn it off before deleting your account."
+            else showDeleteDialog = true
+        }) { Text(if (strict) "Delete account (locked)" else "Delete account and data", color = if (strict) Premium.Muted else MaterialTheme.colorScheme.error) }
+    }
+    StatusBanner(message) { message = "" }
+    }
+    if (confirmEnd.isNotBlank()) ConfirmDialog(
+        title = "End this family link?",
+        body = "Your parent will be told, and their rules and sharing will stop on this phone.",
+        confirm = "End link",
+        onDismiss = { confirmEnd = "" }
+    ) {
+        val id = confirmEnd
+        scope.launch {
+            try { onIo { FamilyApi.revokeLink(id) }; DailyScreenTimeSync.disable(context); dailyAutoShare = false; refreshLinks(); message = "Family link ended." }
+            catch (e: Exception) { message = e.message ?: "Could not end link" }
+        }
     }
     if (showDeleteDialog) DeleteAccountDialog(
         busy = busy,
@@ -724,8 +736,10 @@ private fun DeleteAccountDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm:
 private fun FeatureLine(name: String, status: String) {
     Card(colors = CardDefaults.cardColors(containerColor = AppPanel), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(name, modifier = Modifier.weight(1f))
-            Text(status, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = AppBlue)
+            Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.width(10.dp))
+            Text(status, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = if (status.startsWith("Never") || status.startsWith("Not")) Premium.Good else Premium.Blue, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
     }
 }

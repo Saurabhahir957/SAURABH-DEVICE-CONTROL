@@ -25,5 +25,6 @@ object Store {
     var guardianPolicy: String? get() = s("guardian_policy"); set(v) = put("guardian_policy", v)
     var guardianProtection: String? get() = s("guardian_protection"); set(v) = put("guardian_protection", v)
     var guardianInstalledAt: Long get() = p.getLong("guardian_installed_at", 0L); set(v) { p.edit().putLong("guardian_installed_at", v).apply() }
+    var welcomed: Boolean get() = p.getBoolean("welcomed", false); set(v) { p.edit().putBoolean("welcomed", v).apply() }
     fun clearAll() { p.edit().clear().apply() }
 }

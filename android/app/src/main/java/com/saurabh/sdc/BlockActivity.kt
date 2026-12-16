@@ -51,9 +51,9 @@ internal fun BlockScreen(reason: String, label: String, onHome: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         PremiumEyebrow("SDC CHILD GUARDIAN")
         Spacer(Modifier.height(10.dp))
-        Text(title, style = MaterialTheme.typography.headlineSmall, color = Premium.Text)
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = Premium.Text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(10.dp))
-        Text(body, style = MaterialTheme.typography.bodyLarge, color = Premium.Muted)
+        Text(body, style = MaterialTheme.typography.bodyLarge, color = Premium.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(24.dp))
         if (reason != "blocked") {
             Text("Ask for more time", style = MaterialTheme.typography.titleSmall)
@@ -76,6 +76,6 @@ internal fun BlockScreen(reason: String, label: String, onHome: () -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
         PremiumPrimaryButton("Go to home screen", true, onHome)
-        if (message.isNotBlank()) { Spacer(Modifier.height(12.dp)); Text(message, color = Premium.Blue) }
+        if (message.isNotBlank()) { Spacer(Modifier.height(12.dp)); Text(message, color = if (Fmt.isError(message)) Premium.Bad else Premium.Good, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
     }
 }

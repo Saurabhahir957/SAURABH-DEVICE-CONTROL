@@ -36,7 +36,7 @@ open class ScreenshotTest {
         server = SampleServer.start()
         rule.mainClock.autoAdvance = false
     }
-    @After fun tearDown() { server.shutdown() }
+    @After fun tearDown() { server.shutdown(); SampleServer.unlinked = false }
 
     private fun settle(ms: Long = 2500) {
         var t = 0L
@@ -49,35 +49,43 @@ open class ScreenshotTest {
         settle()
     }
 
-    @Test fun parentApp() {
-        Store.access = null
+    @Test @Config(qualifiers = "+h800dp") fun parentSignIn() {
         rule.setContent { PremiumTheme { ParentFamilyApp() } }
         settle(); shot("01_parent_sign_in")
     }
 
-    @Test fun parentSignedIn() {
-        Store.access = "sample-token"
+    @Test @Config(qualifiers = "+h800dp") fun parentWelcome() {
+        Store.access = "sample-token"; Store.welcomed = false
         rule.setContent { PremiumTheme { ParentFamilyApp() } }
         settle(); shot("02_parent_welcome")
-        click("Continue to dashboard"); shot("03_parent_dashboard")
-        click("Open dashboard"); settle(3000)
-        click("blocked apps ("); shot("04_parent_child_open")
     }
 
-    @Test fun childSignedOut() {
-        Store.access = null
+    @Test fun parentDashboard() {
+        Store.access = "sample-token"; Store.welcomed = true
+        rule.setContent { PremiumTheme { ParentFamilyApp() } }
+        settle(4000); shot("03_parent_dashboard")
+    }
+
+    @Test @Config(qualifiers = "+h800dp") fun childSignIn() {
         rule.setContent { PremiumTheme { ChildFamilyApp() } }
         settle(); shot("05_child_sign_in")
     }
 
-    @Test fun childSignedIn() {
-        Store.access = "sample-token"; Store.deviceId = SampleServer.DEVICE; Store.guardianPolicy = SampleServer.strictPolicy
+    @Test fun childDashboard() {
+        Store.access = "sample-token"; Store.welcomed = true
+        Store.deviceId = SampleServer.DEVICE; Store.guardianPolicy = SampleServer.strictPolicy
         rule.setContent { PremiumTheme { ChildFamilyApp() } }
-        settle(); click("Continue to dashboard"); settle(3000); shot("06_child_dashboard_strict")
-        click("Delete account and data"); shot("07_child_delete_dialog")
+        settle(4000); shot("06_child_dashboard_strict")
     }
 
-    @Test fun blockScreens() {
+    @Test fun childDashboardNotLinked() {
+        Store.access = "sample-token"; Store.welcomed = true
+        SampleServer.unlinked = true
+        rule.setContent { PremiumTheme { ChildFamilyApp() } }
+        settle(4000); shot("07_child_dashboard_new")
+    }
+
+    @Test @Config(qualifiers = "+h800dp") fun blockScreens() {
         val reason = androidx.compose.runtime.mutableStateOf("limit")
         rule.setContent { PremiumTheme { BlockScreen(reason.value, "Instagram") {} } }
         settle(); shot("08_block_limit")

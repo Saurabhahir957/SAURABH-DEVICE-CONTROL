@@ -29,18 +29,21 @@ object SampleServer {
             "devices":[{"device_id":"$DEVICE","installed_apps":[{"package":"com.google.android.youtube","label":"YouTube"},{"package":"com.instagram.android","label":"Instagram"},{"package":"com.whatsapp","label":"WhatsApp"},{"package":"com.supercell.clashroyale","label":"Clash Royale"}],
                 "location":{"latitude":18.5204,"longitude":73.8567,"accuracy":20},"location_at":"2026-12-16T10:18:00.000Z",
                 "protection":{"service_running":true,"usage_access":true,"overlay":true,"device_admin":true,"device_owner":false,"location":true,"notifications":true},"updated_at":"2026-12-16T10:18:00.000Z"}],
-            "tamper_events":[{"id":"t1","event":"usage_access_removed","created_at":"2026-12-15T19:42:00.000Z"}],
+            "tamper_events":[{"id":"t1","event":"usage_access_turned_off","created_at":"2026-12-15T19:42:00.000Z"}],
             "time_requests":[{"id":"r1","minutes":30,"for_date":"2026-12-16","status":"pending","created_at":"2026-12-16T10:05:00.000Z"}],
             "commands":[{"id":"c1","type":"lock","status":"done","result":"Locked","created_at":"2026-12-16T09:00:00.000Z"}]}""",
         "/guardian/my-policy" to """{"policy":$strictPolicy,"commands":[],"time_requests":[],"linked_parents":1}""",
         "/family/screen-time-consent" to """{"status":"granted"}"""
     )
 
+    /** When true, the account has no family links yet (first-run state). */
+    @Volatile var unlinked = false
+
     fun start(): MockWebServer = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty().substringBefore('?')
-                val body = routes[path] ?: "{}"
+                val body = if (unlinked && path == "/family/links") """{"parent_links":[],"child_links":[]}""" else routes[path] ?: "{}"
                 return MockResponse().setHeader("Content-Type", "application/json").setBody(body)
             }
         }

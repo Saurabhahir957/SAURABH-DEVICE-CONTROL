@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -63,21 +64,21 @@ fun ChildGuardianSection(deviceId: String, activeLinks: Int) {
     }
 
     PremiumCard {
-        PremiumSectionHeader("PARENT RULES", if (policy.strict) "Strict mode is ON" else "Strict mode is off",
-            if (policy.strict) "Your parent's rules are active on this phone." else "Your parent hasn't turned on strict mode yet.")
+        PremiumSectionHeader("PARENT RULES", if (policy.strict) "Strict mode is on" else "Strict mode is off",
+            if (policy.strict) "These rules are active on this phone right now." else "Your parent hasn't turned on strict mode.")
         if (deviceId.isBlank() || activeLinks == 0) {
             Text("Connect to your parent and register this phone first.", color = Premium.Muted)
             return@PremiumCard
         }
         if (policy.strict) {
-            RuleLine("Daily limit", policy.dailyLimitMinutes?.let { "$it min" + if (policy.extraMinutes > 0) " (includes ${policy.extraMinutes} extra)" else "" } ?: "No limit")
+            RuleLine("Daily limit", policy.dailyLimitMinutes?.let { Fmt.minutes(it) + if (policy.extraMinutes > 0) " (+${policy.extraMinutes} min extra today)" else "" } ?: "No limit")
             RuleLine("Bedtime", policy.bedtimes.joinToString { "${it.first}–${it.second}" }.ifBlank { "Not set" })
             RuleLine("Blocked apps", if (policy.blocked.isEmpty()) "None" else policy.blocked.joinToString { Guardian.label(context, it) })
             Spacer(Modifier.height(6.dp))
             Text("What your parent can see", style = MaterialTheme.typography.titleSmall)
-            Text("• Which apps you use and for how long today\n• The list of apps installed on this phone\n" +
-                (if (policy.locationEnabled) "• This phone's location\n" else "") +
-                "• Whether SDC protection is switched on\nYour parent can also lock this phone or make it ring.",
+            Text("• Which apps you use and for how long\n• The apps installed on this phone\n" +
+                (if (policy.locationEnabled) "• Where this phone is\n" else "") +
+                "• Whether protection is switched on\nYour parent can also lock this phone or make it ring.",
                 color = Premium.Muted, style = MaterialTheme.typography.bodyMedium)
             Text("SDC never reads your messages, what you type, your photos, or your screen, and never uses the camera or microphone.",
                 color = Premium.Good, style = MaterialTheme.typography.bodySmall)
@@ -85,8 +86,8 @@ fun ChildGuardianSection(deviceId: String, activeLinks: Int) {
 
         Spacer(Modifier.height(6.dp))
         Text("Setup checklist", style = MaterialTheme.typography.titleSmall)
-        SetupStep("Usage access (needed for limits)", usage.value) { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-        SetupStep("Display over other apps (needed to block apps)", overlay.value) {
+        SetupStep("Usage access · needed for limits", usage.value) { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+        SetupStep("Display over other apps · needed to block apps", overlay.value) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
         }
         SetupStep("Notifications", notif.value) {
@@ -99,8 +100,8 @@ fun ChildGuardianSection(deviceId: String, activeLinks: Int) {
         if (location.value && Build.VERSION.SDK_INT >= 29) SetupStep("Location \"Allow all the time\"", bgLocation.value) {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
         }
-        SetupStep("Device admin (remote lock + removal alerts)", admin.value) { context.startActivity(Guardian.deviceAdminIntent(context)) }
-        RuleLine("Device owner (uninstall + reset protection)", if (owner.value) "On" else "Off · needs a computer, see the setup guide")
+        SetupStep("Device admin · remote lock", admin.value) { context.startActivity(Guardian.deviceAdminIntent(context)) }
+        RuleLine("Uninstall protection", if (owner.value) "On" else "Off · set up from a computer")
         RuleLine("Protection service", if (GuardianService.running) "Running" else "Starting…")
 
         if (owner.value && !policy.strict) {
@@ -118,15 +119,16 @@ private fun SetupStep(title: String, done: Boolean, onFix: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(if (done) "✓" else "•", color = if (done) Premium.Good else Premium.Warn, modifier = Modifier.width(20.dp))
         Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        if (!done) TextButton(onClick = onFix) { Text("Turn on") }
+        if (done) Text("On", color = Premium.Good, style = MaterialTheme.typography.bodySmall) else TextButton(onClick = onFix) { Text("Turn on") }
     }
 }
 
 @Composable
-private fun RuleLine(name: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+internal fun RuleLine(name: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Text(value, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Premium.Blue)
+        Spacer(Modifier.width(10.dp))
+        Text(value, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Premium.Blue, textAlign = TextAlign.End)
     }
 }
 
@@ -178,29 +180,37 @@ fun ParentGuardianPanel(linkId: String) {
     val usage = o?.optJSONArray("usage") ?: JSONArray()
     val today = usage.optJSONObject(0)
 
-    PremiumSectionHeader("STRICT CONTROLS", "Rules for this child", "Enforced on the child's phone by SDC Child Guardian. The child can always see these rules.")
+    val savedStrict = o?.optJSONObject("policy")?.optBoolean("strict_mode") == true
+    PremiumSectionHeader("RULES", "Rules for this child", "Applied on your child's phone. Your child can always see them.")
     PremiumCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Strict mode", style = MaterialTheme.typography.titleMedium)
-                Text("Turns on blocking, limits, bedtime, activity reports and remote actions.", style = MaterialTheme.typography.bodySmall, color = Premium.Muted)
+                Text("Turns on app blocking, limits, bedtime, activity reports and remote actions.", style = MaterialTheme.typography.bodySmall, color = Premium.Muted)
             }
             Switch(checked = strict, onCheckedChange = { strict = it })
         }
-        OutlinedTextField(limit, { v -> limit = v.filter { it.isDigit() }.take(4) }, label = { Text("Daily limit (minutes, blank = no limit)") },
+        OutlinedTextField(limit, { v -> limit = v.filter { it.isDigit() }.take(4) }, label = { Text("Daily limit in minutes") },
+            placeholder = { Text("No limit") }, supportingText = { Text("Leave empty for no limit. 120 = 2 hours.") },
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        Text("Bedtime (24-hour time, leave empty for none)", style = MaterialTheme.typography.bodySmall, color = Premium.Muted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(bedStart, { bedStart = it.take(5) }, label = { Text("Bedtime from (HH:MM)") }, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(bedEnd, { bedEnd = it.take(5) }, label = { Text("Until (HH:MM)") }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(bedStart, { bedStart = it.take(5) }, label = { Text("Starts") }, placeholder = { Text("21:30") }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(bedEnd, { bedEnd = it.take(5) }, label = { Text("Ends") }, placeholder = { Text("07:00") }, singleLine = true, modifier = Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Share location", modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text("Share location", style = MaterialTheme.typography.titleSmall)
+                Text("See where the phone is on a map.", style = MaterialTheme.typography.bodySmall, color = Premium.Muted)
+            }
             Switch(checked = locationOn, onCheckedChange = { locationOn = it })
         }
         val installed = state?.optJSONArray("installed_apps") ?: JSONArray()
-        TextButton(onClick = { showApps = !showApps }) { Text((if (showApps) "Hide" else "Choose") + " blocked apps (${blocked.size} blocked)") }
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { showApps = !showApps }) {
+            Text(if (showApps) "Hide app list" else "Blocked apps · ${blocked.size} selected")
+        }
         if (showApps) {
-            if (installed.length() == 0) Text("The app list appears after the child phone sends its first report.", color = Premium.Muted)
+            if (installed.length() == 0) Text("The app list appears after your child's phone sends its first report.", color = Premium.Muted)
             for (i in 0 until installed.length()) {
                 val app = installed.optJSONObject(i) ?: continue
                 val pkg = app.optString("package")
@@ -213,9 +223,9 @@ fun ParentGuardianPanel(linkId: String) {
         PremiumPrimaryButton(if (busy) "Saving…" else "Save rules", !busy) {
             val re = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
             val bedSet = bedStart.isNotBlank() || bedEnd.isNotBlank()
-            if (bedSet && (!re.matches(bedStart) || !re.matches(bedEnd))) { message = "Enter bedtime as HH:MM, for example 21:30 and 07:00."; return@PremiumPrimaryButton }
+            if (bedSet && (!re.matches(bedStart) || !re.matches(bedEnd))) { message = "Invalid bedtime. Use 24-hour time like 21:30 and 07:00."; return@PremiumPrimaryButton }
             val minutes = limit.toIntOrNull()
-            if (minutes != null && minutes > 1440) { message = "Daily limit can be at most 1440 minutes."; return@PremiumPrimaryButton }
+            if (minutes != null && minutes > 1440) { message = "Invalid limit. The most is 1440 minutes (24 hours)."; return@PremiumPrimaryButton }
             busy = true
             scope.launch {
                 try {
@@ -226,7 +236,7 @@ fun ParentGuardianPanel(linkId: String) {
                         .put("blocked_packages", JSONArray(blocked.sorted()))
                         .put("location_enabled", locationOn)
                     bg { FamilyApi.saveGuardianPolicy(linkId, body) }
-                    message = "Rules saved. The child phone applies them within about a minute."
+                    message = "Rules saved. Your child's phone updates within a minute."
                     load()
                 } catch (e: Exception) { message = e.message ?: "Could not save rules" }
                 finally { busy = false }
@@ -235,64 +245,64 @@ fun ParentGuardianPanel(linkId: String) {
     }
 
     PremiumCard {
-        PremiumSectionHeader("REMOTE ACTIONS", "Child phone")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("lock" to "Lock now", "ring" to "Ring", "sync_now" to "Refresh").forEach { (type, text) ->
-                OutlinedButton(enabled = strict, onClick = {
+        PremiumSectionHeader("REMOTE ACTIONS", "Your child's phone")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("lock" to "Lock", "ring" to "Ring", "sync_now" to "Refresh").forEach { (type, text) ->
+                OutlinedButton(enabled = savedStrict, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp), onClick = {
                     scope.launch {
-                        message = try { bg { FamilyApi.sendGuardianCommand(linkId, type) }; "$text sent. The child phone runs it within about a minute." }
-                        catch (e: Exception) { e.message ?: "Command failed" }
+                        message = try { bg { FamilyApi.sendGuardianCommand(linkId, type) }; "$text sent. Your child's phone runs it within a minute." }
+                        catch (e: Exception) { e.message ?: "Could not send $text" }
                     }
-                }) { Text(text) }
+                }) { Text(text, maxLines = 1) }
             }
         }
-        if (!strict) Text("Turn on strict mode and save to use remote actions.", style = MaterialTheme.typography.bodySmall, color = Premium.Muted)
+        if (!savedStrict) Text("Turn on strict mode and save the rules to use these.", style = MaterialTheme.typography.bodySmall, color = Premium.Muted)
         val commands = o?.optJSONArray("commands") ?: JSONArray()
         for (i in 0 until minOf(commands.length(), 3)) {
             val c = commands.optJSONObject(i) ?: continue
-            Text("${c.optString("type")} · ${c.optString("status")}" + (c.optString("result").takeIf { it.isNotBlank() && it != "null" }?.let { " · $it" } ?: ""),
-                style = MaterialTheme.typography.bodySmall)
+            val result = c.optString("result").takeIf { it.isNotBlank() && it != "null" }
+            RuleLine(Fmt.command(c.optString("type")) + " · " + Fmt.time(c.optString("created_at")).substringAfter(", "),
+                Fmt.label(c.optString("status")) + (result?.let { " · $it" } ?: ""))
         }
     }
 
     PremiumCard {
-        PremiumSectionHeader("ACTIVITY", "Today")
-        if (today == null) Text("No activity report yet. Make sure strict mode is on and the child finished the setup checklist.", color = Premium.Muted)
+        PremiumSectionHeader("ACTIVITY", if (today == null) "Screen time" else Fmt.day(today.optString("report_date")) + ": " + Fmt.minutes(today.optInt("total_minutes")))
+        if (today == null) Text("No activity report yet. Make sure strict mode is on and your child finished the setup checklist.", color = Premium.Muted)
         else {
-            Text("${today.optInt("total_minutes")} minutes of screen time · ${today.optString("report_date")}", style = MaterialTheme.typography.titleSmall)
             val apps = today.optJSONArray("apps") ?: JSONArray()
             for (i in 0 until minOf(apps.length(), 15)) {
                 val a = apps.optJSONObject(i) ?: continue
-                RuleLine(a.optString("label", a.optString("package")), "${a.optInt("minutes")} min")
+                RuleLine(a.optString("label", a.optString("package")), Fmt.minutes(a.optInt("minutes")))
             }
         }
         if (usage.length() > 1) {
             Spacer(Modifier.height(6.dp))
-            Text("Last 7 days", style = MaterialTheme.typography.titleSmall)
+            Text("Earlier this week", style = MaterialTheme.typography.titleSmall)
             for (i in 1 until usage.length()) {
                 val d = usage.optJSONObject(i) ?: continue
-                RuleLine(d.optString("report_date"), "${d.optInt("total_minutes")} min")
+                RuleLine(Fmt.day(d.optString("report_date")), Fmt.minutes(d.optInt("total_minutes")))
             }
         }
     }
 
     PremiumCard {
-        PremiumSectionHeader("LOCATION & PROTECTION", "Child phone status")
+        PremiumSectionHeader("LOCATION & PROTECTION", "Phone status")
         val loc = state?.optJSONObject("location")
         if (loc != null) {
-            Text("Last location: ${state?.optString("location_at")}", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = {
+            RuleLine("Last location", Fmt.time(state?.optString("location_at")))
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                 val uri = Uri.parse("geo:${loc.optDouble("latitude")},${loc.optDouble("longitude")}?q=${loc.optDouble("latitude")},${loc.optDouble("longitude")}(Child)")
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
             }) { Text("Open in maps") }
-        } else Text("No location reported yet.", color = Premium.Muted)
+        } else Text(if (locationOn) "No location reported yet." else "Location sharing is off.", color = Premium.Muted)
         val prot = state?.optJSONObject("protection")
         if (prot != null) {
-            listOf("service_running" to "Protection service", "usage_access" to "Usage access", "overlay" to "App blocking", "device_admin" to "Device admin (remote lock)",
-                "device_owner" to "Device owner (uninstall protection)", "location" to "Location permission", "notifications" to "Notifications").forEach { (k, n) ->
+            listOf("service_running" to "Protection service", "usage_access" to "Usage access", "overlay" to "App blocking", "device_admin" to "Remote lock",
+                "device_owner" to "Uninstall protection", "location" to "Location permission", "notifications" to "Notifications").forEach { (k, n) ->
                 RuleLine(n, if (prot.optBoolean(k)) "On" else "Off")
             }
-            Text("Last report: ${state?.optString("updated_at")}", style = MaterialTheme.typography.bodySmall, color = Premium.Muted)
+            Text("Last report " + Fmt.time(state?.optString("updated_at")), style = MaterialTheme.typography.bodySmall, color = Premium.Muted)
         }
     }
 
@@ -302,21 +312,25 @@ fun ParentGuardianPanel(linkId: String) {
         PremiumSectionHeader("REQUESTS & ALERTS", "Needs your attention")
         for (i in 0 until requests.length()) {
             val r = requests.optJSONObject(i) ?: continue
-            Text("+${r.optInt("minutes")} min for ${r.optString("for_date")} · ${r.optString("status")}", style = MaterialTheme.typography.bodyMedium)
-            if (r.optString("status") == "pending") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val pending = r.optString("status") == "pending"
+            RuleLine("Asked for ${r.optInt("minutes")} more min · " + Fmt.day(r.optString("for_date")), if (pending) "Waiting" else Fmt.label(r.optString("status")))
+            if (pending) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(true, false).forEach { approve ->
-                    TextButton(onClick = {
+                    val action: @Composable () -> Unit = { Text(if (approve) "Approve" else "Decline") }
+                    val onAnswer: () -> Unit = {
                         scope.launch {
                             message = try { bg { FamilyApi.decideTimeRequest(r.optString("id"), approve) }; load(); if (approve) "Extra time approved." else "Request declined." }
                             catch (e: Exception) { e.message ?: "Could not answer request" }
                         }
-                    }) { Text(if (approve) "Approve" else "Decline") }
+                    }
+                    if (approve) Button(onClick = onAnswer, modifier = Modifier.weight(1f)) { action() }
+                    else OutlinedButton(onClick = onAnswer, modifier = Modifier.weight(1f)) { action() }
                 }
             }
         }
         for (i in 0 until minOf(tamper.length(), 10)) {
             val t = tamper.optJSONObject(i) ?: continue
-            Text("⚠ " + t.optString("event").replace('_', ' ') + " · " + t.optString("created_at"), color = Premium.Bad, style = MaterialTheme.typography.bodySmall)
+            Text("⚠ " + Fmt.tamper(t.optString("event")) + " · " + Fmt.time(t.optString("created_at")), color = Premium.Bad, style = MaterialTheme.typography.bodySmall)
         }
     }
     if (message.isNotBlank()) Text(message, color = Premium.Blue)

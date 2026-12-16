@@ -134,9 +134,9 @@ fun PremiumPrimaryButton(text: String, enabled: Boolean = true, onClick: () -> U
 }
 
 @Composable
-fun PremiumSectionHeader(eyebrow: String, title: String, subtitle: String = "") {
+fun PremiumSectionHeader(eyebrow: String, title: String, subtitle: String = "", modifier: Modifier = Modifier.fillMaxWidth()) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 2.dp),
+        modifier.padding(top = 7.dp, bottom = 2.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(eyebrow.uppercase(), color = Premium.Blue, style = MaterialTheme.typography.labelMedium)
@@ -245,4 +245,34 @@ fun PremiumFeatureTile(
             }
         }
     }
+}
+
+/** Status message pinned to the bottom of the screen so feedback is visible wherever the user tapped. */
+@Composable
+fun BoxScope.StatusBanner(message: String, onDismiss: () -> Unit) {
+    if (message.isBlank()) return
+    val error = Fmt.isError(message)
+    androidx.compose.runtime.LaunchedEffect(message) { kotlinx.coroutines.delay(6_000); onDismiss() }
+    Surface(
+        onClick = onDismiss,
+        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = if (error) Color(0xFFFDECEE) else Premium.Deep,
+        shadowElevation = 4.dp
+    ) {
+        Text(message, Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+            color = if (error) Premium.Bad else Color.White, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Asks before an action that can't be undone from this screen. */
+@Composable
+fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm, color = Premium.Bad) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
