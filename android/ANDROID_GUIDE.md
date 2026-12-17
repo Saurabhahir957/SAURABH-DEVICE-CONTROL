@@ -1,23 +1,29 @@
 # SDC Companion (Android)
-**Stack:** Kotlin, Jetpack Compose, CameraX, WorkManager, OkHttp, ML Kit QR scanner, EncryptedSharedPreferences. minSdk 26, targetSdk 34.
+**Stack:** Kotlin, Jetpack Compose, CameraX utilities, WebRTC, WorkManager, OkHttp, ML Kit QR scanner, EncryptedSharedPreferences. minSdk 26, targetSdk 34.
 
 ## Build
-1. Open `android/` in Android Studio (it creates the Gradle wrapper), or run `gradle assembleDebug` with Gradle 8.9 + JDK 17.
-2. Set the API URL (HTTPS only): edit `sdcApiUrl` in `gradle.properties` or pass `-PsdcApiUrl=https://your-api.onrender.com`.
-3. APK: `app/build/outputs/apk/debug/app-debug.apk`. (Phase 4 adds the GitHub Actions build.)
+1. Open `android/` in Android Studio with JDK 17, or use the repository's GitHub Actions workflow.
+2. Build both variants with Gradle 8.7:
+   `gradle -p android assembleParentDebug assembleChildDebug -PsdcApiUrl=https://YOUR_API_HOST`
+3. Parent and Child APKs are generated separately under `android/app/build/outputs/apk/`.
 
-## What it does
-- **Login/Register** against the SDC API. Tokens are kept in Keystore-backed encrypted storage and removed on logout/disconnect.
-- **Pairing:** scan the portal QR or type the code; sends real device info (manufacturer, model, Android version, screen, battery if available, free storage).
-- **Heartbeat** every 30 s only while the app is visible. Closed/backgrounded app = offline on the portal after ~90 s.
-- **Permission center:** camera, microphone, location, media, notifications. Requested only when you tap Allow. Real OS status is reported to your account on every change. Media supports Android 14 limited ("selected photos") access.
-- **Media sync:** you tap Start; WorkManager uploads only what MediaStore exposes under your current permission, shows a foreground notification, and stops at once if you pause/stop, if the permission is revoked, or the server refuses.
-- **Sessions:** requests appear for Approve/Deny. After approval you tap Start; an ongoing notification with End session shows until the session ends. Camera preview is local.
-- **Settings:** Disconnect device, Log out, Delete account.
+## Camera session flow
+- Parent requests a camera session for an already-linked child's registered device.
+- The child app displays the request and lets the child Accept or Decline.
+- Accepting is followed by Android's normal camera runtime permission prompt. The child app reports the OS permission state to the API.
+- The parent can start only after approval and a recorded camera permission grant.
+- The camera is opened only inside the visible Child camera screen. It is never started from a background service.
+- The Child screen has a prominent Stop button. Back, app backgrounding, session expiry, permission denial, family unlinking or either participant ending the session terminates the call.
+- WebRTC sends camera video peer-to-peer. The API stores only short-lived SDP/ICE signalling metadata; it does not store video frames, recordings or audio.
+- The Parent app displays the remote video only while the session is active.
 
-## Not built / limits (honest)
-- **No live video/audio streaming to the admin yet** (WebRTC + signaling is a later step). Today sessions give consent, indicator and lifecycle only.
-- Not compiled or run in the authoring environment (no Android SDK). Expect to fix small compile errors on first build.
-- Upload uses a raw-body PUT to the Supabase signed upload URL; confirm it against your project (if rejected, switch to multipart form with a `file` field).
-- Full-library media access is not requested beyond Android's own media permissions; Play Store may require a policy declaration for broad media access.
-- Android tests (permission denial/revocation, sync, network loss) are not written yet.
+## Server and Supabase prerequisites
+1. Apply `supabase/migrations/20261217130000_camera_session_signalling.sql` to the SDC Supabase project before deploying the API.
+2. Configure `TURN_URLS` and `TURN_SHARED_SECRET` on the API host with a Coturn server configured for TURN REST authentication. The API issues session-bound, expiring credentials.
+3. Without TURN configured, the client falls back to public STUN. That may work on some networks but is not reliable across carrier NATs/firewalls; do not treat STUN-only as production-ready.
+4. Deploy the updated server API before installing these APKs. No production migration or deployment is performed by this branch.
+
+## Privacy and scope
+- Camera sharing is foreground-only, child-approved and visible on the child screen. The child can stop at any time.
+- No microphone capture, background camera, silent capture, camera recording, photo-gallery reading or media upload is part of this feature.
+- Existing family link, app blocking and location features remain separate from camera sessions.
