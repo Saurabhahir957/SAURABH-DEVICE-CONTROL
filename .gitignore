@@ -1,3 +1,47 @@
-node_modules
+# Dependencies
+node_modules/
+web/node_modules/
+server/node_modules/
+
+# Env & secrets
 .env
-dist
+.env.*
+!.env.example
+server/.env
+web/.env
+**/local.properties
+
+# Build outputs
+dist/
+build/
+web/dist/
+android/app/build/
+android/build/
+android/.gradle/
+android/**/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs & coverage
+*.log
+npm-debug.log*
+coverage/
+.nyc_output/
+
+# Android signing (never commit keys)
+*.jks
+*.keystore
+keystore.properties
+
+# Test / screenshots
+android/app/src/test/screenshots/**/failures
+**/roborazzi/**

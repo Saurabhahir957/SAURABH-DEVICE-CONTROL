@@ -30,7 +30,7 @@ app.use(cors({
 app.use(express.json({ limit: '100kb' }));
 app.use(rateLimit({ windowMs: 60_000, limit: 180, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'sdc-consent-api' }));
-// Sign-in endpoints get a tighter per-IP limit to slow down password guessing.
+
 app.use('/auth', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false }), auth);
 app.use('/devices', devices);
 app.use('/child-devices', childDevices);
@@ -39,7 +39,14 @@ app.use('/media', media);
 app.use('/admin', admin);
 app.use('/me', me);
 app.use('/family', rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false }), family);
-app.use('/guardian', guardian);
+app.use('/guardian', rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many guardian requests. Please try again later.' }
+}), guardian);
 app.use('/consent', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false }), consent);
+
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
 app.use(errorHandler);
