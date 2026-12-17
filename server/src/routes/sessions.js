@@ -89,12 +89,12 @@ r.post('/:id/signals', wrap(async (req, res) => {
   if (!isSessionParticipant(s, req.user.id)) throw new HttpError(403, 'Not a session participant');
   if (s.kind !== 'camera' || s.status !== 'active') throw new HttpError(409, 'Camera session is not active');
   const body = cameraSignalSchema.parse(req.body);
+  await db.from('camera_session_signals').delete().lt('created_at', new Date(Date.now() - 30 * 60_000).toISOString());
   const recipient = req.user.id === s.user_id ? s.admin_id : s.user_id;
   const data = ok(await db.from('camera_session_signals').insert({
     session_id: s.id, sender_id: req.user.id, recipient_id: recipient,
     signal_type: body.type, payload: body.payload
   }).select('id,signal_type,payload,created_at').single());
-  await audit(req, 'camera.signal_sent', { signal_type: body.type }, s.device_id);
   res.status(201).json(data);
 }));
 
