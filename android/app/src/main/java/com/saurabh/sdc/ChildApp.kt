@@ -81,12 +81,15 @@ private val childIntro = listOf(
 internal class ChildData {
     var links by mutableStateOf(JSONArray())
     var loaded by mutableStateOf(false)
+    var cameraSessions by mutableStateOf(JSONArray())
     var deviceId by mutableStateOf(Store.deviceId ?: "")
     var policy by mutableStateOf(Guardian.cachedPolicy())
     var consent by mutableStateOf(false)
     var autoShare by mutableStateOf(Store.dailyScreenTimeSync)
     var inviteCode by mutableStateOf("")
     var busy by mutableStateOf(false)
+    val pendingCameraSession: JSONObject? get() = (0 until cameraSessions.length()).mapNotNull { cameraSessions.optJSONObject(it) }.firstOrNull { it.optString("status") == "requested" && it.optString("kind") == "camera" }
+    val activeCameraSession: JSONObject? get() = (0 until cameraSessions.length()).mapNotNull { cameraSessions.optJSONObject(it) }.firstOrNull { it.optString("status") == "active" && it.optString("kind") == "camera" }
 
     var usage by mutableStateOf(false)
     var overlay by mutableStateOf(false)
@@ -116,6 +119,7 @@ internal class ChildData {
 
     suspend fun refresh(c: Context) {
         links = onIo { FamilyApi.links() }.optJSONArray("child_links") ?: JSONArray()
+        cameraSessions = runCatching { onIo { FamilyApi.cameraSessions() } }.getOrDefault(cameraSessions)
         autoShare = Store.dailyScreenTimeSync
         loaded = true
         if (deviceId.isNotBlank()) {
@@ -190,6 +194,10 @@ internal fun ChildConsole(startRoute: String = "home", onLogout: () -> Unit) {
         while (true) {
             delay(3_000); tick++
             data.checkPermissions(context)
+            runCatching { data.cameraSessions = onIo { FamilyApi.cameraSessions() } }
+            if (data.activeCameraSession != null && route != "camera") route = "camera"
+            else if (data.pendingCameraSession != null && route == "home") route = "cameraRequest"
+            else if (route == "camera" && data.activeCameraSession == null) route = "home"
             if (tick % 10 == 0) runCatching { data.refresh(context) }
         }
     }
@@ -208,8 +216,63 @@ internal fun ChildConsole(startRoute: String = "home", onLogout: () -> Unit) {
             "daily" -> ChildDailyScreen(data, act, back)
             "time" -> ChildTimeScreen(data, act, back)
             "account" -> ChildAccountScreen(data, act, back, onLogout)
+            "cameraRequest" -> data.pendingCameraSession?.let { session -> ChildCameraRequestScreen(data, session) { route = "home" } } ?: ChildHome(data, act, go, scan)
+            "camera" -> data.activeCameraSession?.let { session -> CameraSessionScreen(session.optString("id"), true) { route = "home" } } ?: ChildHome(data, act, go, scan)
             else -> ChildHome(data, act, go, scan)
         }
+    }
+}
+
+// ---------------------------------------------------------------- camera consent
+
+@Composable
+private fun ChildCameraRequestScreen(d: ChildData, session: JSONObject, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val id = session.optString("id")
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        scope.launch {
+            try {
+                onIo { FamilyApi.setCameraPermission(d.deviceId, granted) }
+                if (!granted) {
+                    onIo { FamilyApi.endCameraSession(id) }
+                    Banner.show("Camera permission was not granted. The request was ended.")
+                } else {
+                    Banner.show("Camera permission granted. Waiting for your parent to start the session.")
+                }
+            } catch (e: Exception) {
+                Banner.show(e.message ?: "Could not update camera permission.")
+                runCatching { onIo { FamilyApi.endCameraSession(id) } }
+            }
+            onDone()
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Eyebrow("YOUR CHOICE", Glass.Warn)
+        Text("Camera sharing request", style = MaterialTheme.typography.headlineSmall)
+        Text("Your parent requested a temporary camera session. Nothing starts unless you accept and Android grants camera permission.", color = Glass.Muted)
+        GlassCard(strong = true, tint = Glass.Warn) {
+            Text("Requested by your linked parent", style = MaterialTheme.typography.titleMedium)
+            Text("Camera preview only · Maximum 30 minutes · No recording or photo saving", color = Glass.Muted)
+            Text("You must keep SDC open while sharing. Leaving the app or tapping Stop ends the session.", color = Glass.Muted)
+        }
+        PrimaryButton("Accept and continue") {
+            scope.launch {
+                try {
+                    onIo { FamilyApi.decideCameraSession(id, true) }
+                    permission.launch(Manifest.permission.CAMERA)
+                } catch (e: Exception) { Banner.show(e.message ?: "Could not accept the request.") }
+            }
+        }
+        SecondaryButton("Decline request") {
+            scope.launch {
+                runCatching { onIo { FamilyApi.decideCameraSession(id, false) } }
+                onDone()
+            }
+        }
+        Text("You can decline without giving a reason. Your camera permission can also be revoked in Android Settings.", style = MaterialTheme.typography.bodySmall, color = Glass.Faint)
     }
 }
 
@@ -278,7 +341,7 @@ private fun ChildHome(d: ChildData, act: Act, go: (String) -> Unit, scan: () -> 
             if (!d.strict) Tile("Daily total", if (d.consent) "Sharing allowed" else "Not shared", SdcIcons.Chart, Glass.Cyan) { go("daily") } else null,
             Tile("Account", if (d.strict) "Locked by strict mode" else "Sign out or delete", Icons.Rounded.Settings, Glass.Faint) { go("account") }
         ))
-        AppFooter("SDC never reads your messages, typing, photos or calls, and never uses the camera or microphone.")
+        AppFooter("SDC never reads your messages, typing, photos or calls. Camera is used only after you accept a request, grant Android permission and keep this screen open. Stop sharing at any time.")
     }
     if (confirmHelp) ConfirmDialog("Send a help alert?", "Your parent gets an alert right away asking them to contact you.", "Send alert", { confirmHelp = false }) {
         act { onIo { FamilyApi.sendCheckin("SOS: I need help. Please contact me.") }; Banner.show("Help alert sent to your parent.") }
