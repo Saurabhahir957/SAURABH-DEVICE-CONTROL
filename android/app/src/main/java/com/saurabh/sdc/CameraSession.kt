@@ -311,7 +311,7 @@ internal fun CameraSessionScreen(
 
     DisposableEffect(lifecycleOwner, sessionId) {
         val observer = LifecycleEventObserver { _, event ->
-            if (isChild && event == Lifecycle.Event.ON_STOP) {
+            if (event == Lifecycle.Event.ON_STOP) {
                 controller.release()
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { FamilyApi.endCameraSession(sessionId) } }
