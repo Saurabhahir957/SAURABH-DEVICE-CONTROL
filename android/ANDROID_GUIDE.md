@@ -17,6 +17,9 @@
 - WebRTC sends camera video peer-to-peer. The API stores only short-lived SDP/ICE signalling metadata; it does not store video frames, recordings or audio.
 - The Parent app displays the remote video only while the session is active.
 
+## Manual verification
+Follow [CAMERA_SESSION_TEST_PLAN.md](CAMERA_SESSION_TEST_PLAN.md) on two separate Android devices after deployment.
+
 ## Server and Supabase prerequisites
 1. Apply `supabase/migrations/20261217130000_camera_session_signalling.sql` to the SDC Supabase project before deploying the API.
 2. Configure `TURN_URLS` and `TURN_SHARED_SECRET` on the API host with a Coturn server configured for TURN REST authentication. The API issues session-bound, expiring credentials.
