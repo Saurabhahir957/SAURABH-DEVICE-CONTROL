@@ -329,7 +329,7 @@ internal fun CameraSessionScreen(
         }
     }
 
-    val stopSession = {
+    val stopSession: () -> Unit = {
         controller.release()
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { FamilyApi.endCameraSession(sessionId) } }
