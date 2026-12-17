@@ -362,7 +362,7 @@ internal fun CameraSessionScreen(
                 factory = { if (isChild) localRenderer else remoteRenderer }
             )
         }
-        Button(onClick = stopSession, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { stopSession() }, modifier = Modifier.fillMaxWidth()) {
             Text("STOP CAMERA SESSION")
         }
     }
