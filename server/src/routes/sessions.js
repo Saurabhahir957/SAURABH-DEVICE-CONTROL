@@ -68,6 +68,7 @@ r.post('/:id/end', wrap(async (req, res) => {
   if (![s.user_id, s.admin_id].includes(req.user.id)) throw new HttpError(403, 'Not a participant');
   if (['ended', 'expired', 'denied'].includes(s.status)) return res.json(s);
   const data = ok(await db.from('assistance_sessions').update({ status: 'ended', ended_at: new Date().toISOString(), ended_by: req.user.id }).eq('id', s.id).select().single());
+  await db.from('camera_session_signals').delete().eq('session_id', s.id);
   await audit(req, 'session.ended', {}, s.device_id); res.json(data);
 }));
 
@@ -90,10 +91,27 @@ r.get('/:id/signals', wrap(async (req, res) => {
   const s = await load(req.params.id);
   if (!isSessionParticipant(s, req.user.id)) throw new HttpError(403, 'Not a session participant');
   if (s.kind !== 'camera') throw new HttpError(409, 'Not a camera session');
+  if (s.status !== 'active') {
+    await db.from('camera_session_signals').delete().eq('session_id', s.id);
+    res.set('Cache-Control', 'no-store'); return res.json([]);
+  }
   const after = req.query.after ? z.string().datetime().parse(req.query.after) : new Date(Date.now() - 60_000).toISOString();
   const data = ok(await db.from('camera_session_signals').select('id,signal_type,payload,created_at')
-    .eq('session_id', s.id).eq('recipient_id', req.user.id).gt('created_at', after)
+    .eq('session_id', s.id).eq('recipient_id', req.user.id).gte('created_at', after)
     .order('created_at', { ascending: true }).limit(100));
   res.set('Cache-Control', 'no-store');
   res.json(data || []);
+}));
+
+r.get('/:id/ice-config', wrap(async (req, res) => {
+  const s = await load(req.params.id);
+  if (!isSessionParticipant(s, req.user.id)) throw new HttpError(403, 'Not a session participant');
+  if (s.kind !== 'camera' || s.status !== 'active') throw new HttpError(409, 'Camera session is not active');
+  const iceServers = [{ urls: ['stun:stun.l.google.com:19302'] }];
+  const turnUrls = (process.env.TURN_URLS || '').split(',').map(v => v.trim()).filter(Boolean);
+  if (turnUrls.length && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL) {
+    iceServers.push({ urls: turnUrls, username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL });
+  }
+  res.set('Cache-Control', 'no-store');
+  res.json({ iceServers, turnConfigured: iceServers.length > 1 });
 }));
