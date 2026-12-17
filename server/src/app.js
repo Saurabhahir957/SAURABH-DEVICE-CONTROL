@@ -41,7 +41,7 @@ app.use('/me', me);
 app.use('/family', rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false }), family);
 app.use('/guardian', rateLimit({
   windowMs: 15 * 60_000,
-  limit: 120,
+  limit: 90,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'Too many guardian requests. Please try again later.' }
