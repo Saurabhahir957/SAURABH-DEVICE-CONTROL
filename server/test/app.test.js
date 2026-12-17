@@ -9,7 +9,7 @@ const server = app?.listen(0); const base = server ? `http://127.0.0.1:${server.
 test.after(() => server?.close());
 test('health check responds', { skip }, async () => { const r = await fetch(base + '/health'); assert.equal(r.status, 200); assert.equal((await r.json()).ok, true); });
 test('guardian, family and admin routes require sign-in', { skip }, async () => {
-  for (const path of ['/guardian/my-policy?device_id=00000000-0000-0000-0000-000000000000', '/family/links', '/admin/stats', '/media']) {
+  for (const path of ['/guardian/my-policy?device_id=00000000-0000-0000-0000-000000000000', '/family/links', '/admin/stats', '/media', '/sessions', '/sessions/00000000-0000-0000-0000-000000000000/signals']) {
     const r = await fetch(base + path); assert.equal(r.status, 401, path);
   }
 });
