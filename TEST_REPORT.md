@@ -2,7 +2,7 @@
 
 ## Automated checks
 
-- Server: 22 Node test cases passed in the latest recorded CI run before the current device-approval guard change. Coverage includes API wiring/auth smoke tests, bounded WebRTC signalling validation, participant checks, guardian policy helpers, pairing-token utilities, online-state logic, MIME/file-name validation and password policy.
+- Server: 22 Node test cases passed in CI on commit `53a66997b3bd43d307a79481639f9f19f7e30df2`, which includes the device-approval guard change. Coverage includes API wiring/auth smoke tests, bounded WebRTC signalling validation, participant checks, guardian policy helpers, pairing-token utilities, online-state logic, MIME/file-name validation and password policy.
 - Web: Vite production build passed in CI.
 - Android: Parent and Child debug APK builds and Android UI screenshot workflow passed on commit `d7ea8d42b63693ac3cfa435926703cb7fd6992d7`. No Android source files changed after that commit in the reviewed branch history.
 
