@@ -1,5 +1,6 @@
 import { Router } from 'express'; import { z } from 'zod';
-import { db } from '../db.js'; import { wrap, requireAuth, requireAdmin, audit, notify, HttpError } from '../middleware.js';
+import { db } from '../db.js'; import { wrap, requireAuth, audit, notify, HttpError } from '../middleware.js';
+import { cameraSignalSchema, isSessionParticipant } from '../lib/camera-signals.js';
 export const r = Router(); r.use(requireAuth);
 const APPROVAL_WINDOW_MS = 5 * 60_000, MAX_SESSION_MS = 30 * 60_000;
 const ok = ({ data, error }) => { if (error) throw error; return data; };
@@ -9,18 +10,24 @@ const load = async (id) => {
   const data = ok(await db.from('assistance_sessions').select('*').eq('id', id).maybeSingle());
   if (!data) throw new HttpError(404, 'Session not found'); return data;
 };
-// Admin requests; nothing starts until the device owner approves.
-r.post('/', requireAdmin, wrap(async (req, res) => {
-  const b = z.object({ device_id: z.string().uuid(), kind: z.enum(['camera', 'microphone']) }).parse(req.body);
-  const d = ok(await db.from('devices').select('id,user_id,name').eq('id', b.device_id).is('revoked_at', null).maybeSingle()); if (!d) throw new HttpError(404, 'Device not found');
-  // Do not require a pre-granted device permission here. The device owner must
-  // approve this request first, then grant the Android runtime permission in
-  // the visible child app before any capture can begin.
-  const open = ok(await db.from('assistance_sessions').select('id').eq('device_id', d.id).in('status', ['requested', 'approved', 'active']).limit(1));
+// A linked parent may request a temporary camera session. The child must approve it.
+r.post('/', wrap(async (req, res) => {
+  const b = z.object({ device_id: z.string().uuid(), kind: z.literal('camera') }).parse(req.body);
+  const d = ok(await db.from('devices').select('id,user_id,name').eq('id', b.device_id).is('revoked_at', null).maybeSingle());
+  if (!d) throw new HttpError(404, 'Device not found');
+  const link = ok(await db.from('family_links').select('id')
+    .eq('parent_user_id', req.user.id).eq('child_user_id', d.user_id).eq('status', 'active').maybeSingle());
+  if (!link) throw new HttpError(404, 'Active family link not found');
+  const open = ok(await db.from('assistance_sessions').select('id').eq('device_id', d.id)
+    .in('status', ['requested', 'approved', 'active']).limit(1));
   if (open?.length) throw new HttpError(409, 'This device already has an open session');
-  const data = ok(await db.from('assistance_sessions').insert({ device_id: d.id, user_id: d.user_id, admin_id: req.user.id, kind: b.kind, expires_at: new Date(Date.now() + APPROVAL_WINDOW_MS).toISOString() }).select().single());
-  await notify(d.user_id, 'Assistance request', `An admin requests a ${b.kind} session on "${d.name}". Approve or deny in the app.`);
-  await audit(req, 'session.requested', { kind: b.kind }, d.id); res.status(201).json(data);
+  const data = ok(await db.from('assistance_sessions').insert({
+    device_id: d.id, user_id: d.user_id, admin_id: req.user.id, kind: 'camera',
+    expires_at: new Date(Date.now() + APPROVAL_WINDOW_MS).toISOString()
+  }).select().single());
+  await notify(d.user_id, 'Camera sharing request', `Your parent requested a temporary camera session on "${d.name}". Open SDC Child Guardian to accept or decline.`);
+  await audit(req, 'session.requested', { kind: 'camera', family_link_id: link.id }, d.id);
+  res.status(201).json(data);
 }));
 r.get('/', wrap(async (req, res) => {
   await expire();
@@ -44,6 +51,11 @@ r.post('/:id/start', wrap(async (req, res) => {
   const s = await load(req.params.id);
   if (req.user.id !== s.admin_id) throw new HttpError(403, 'Only the requester can start an approved session');
   if (s.status !== 'approved') throw new HttpError(409, 'Session requires device-owner approval first');
+  if (s.kind === 'camera') {
+    const permission = ok(await db.from('device_permissions').select('status')
+      .eq('device_id', s.device_id).eq('permission', 'camera').maybeSingle());
+    if (permission?.status !== 'granted') throw new HttpError(409, 'The child must grant Android camera permission after accepting the request');
+  }
   const now = new Date();
   const data = ok(await db.from('assistance_sessions').update({ status: 'active', started_at: now.toISOString(), expires_at: new Date(now.getTime() + MAX_SESSION_MS).toISOString() })
     .eq('id', s.id).eq('status', 'approved').select().maybeSingle());
@@ -57,4 +69,31 @@ r.post('/:id/end', wrap(async (req, res) => {
   if (['ended', 'expired', 'denied'].includes(s.status)) return res.json(s);
   const data = ok(await db.from('assistance_sessions').update({ status: 'ended', ended_at: new Date().toISOString(), ended_by: req.user.id }).eq('id', s.id).select().single());
   await audit(req, 'session.ended', {}, s.device_id); res.json(data);
+}));
+
+// Exchange only SDP/ICE metadata between the two authenticated session participants.
+r.post('/:id/signals', wrap(async (req, res) => {
+  const s = await load(req.params.id);
+  if (!isSessionParticipant(s, req.user.id)) throw new HttpError(403, 'Not a session participant');
+  if (s.kind !== 'camera' || s.status !== 'active') throw new HttpError(409, 'Camera session is not active');
+  const body = cameraSignalSchema.parse(req.body);
+  const recipient = req.user.id === s.user_id ? s.admin_id : s.user_id;
+  const data = ok(await db.from('camera_session_signals').insert({
+    session_id: s.id, sender_id: req.user.id, recipient_id: recipient,
+    signal_type: body.type, payload: body.payload
+  }).select('id,signal_type,payload,created_at').single());
+  await audit(req, 'camera.signal_sent', { signal_type: body.type }, s.device_id);
+  res.status(201).json(data);
+}));
+
+r.get('/:id/signals', wrap(async (req, res) => {
+  const s = await load(req.params.id);
+  if (!isSessionParticipant(s, req.user.id)) throw new HttpError(403, 'Not a session participant');
+  if (s.kind !== 'camera') throw new HttpError(409, 'Not a camera session');
+  const after = req.query.after ? z.string().datetime().parse(req.query.after) : new Date(Date.now() - 60_000).toISOString();
+  const data = ok(await db.from('camera_session_signals').select('id,signal_type,payload,created_at')
+    .eq('session_id', s.id).eq('recipient_id', req.user.id).gt('created_at', after)
+    .order('created_at', { ascending: true }).limit(100));
+  res.set('Cache-Control', 'no-store');
+  res.json(data || []);
 }));
