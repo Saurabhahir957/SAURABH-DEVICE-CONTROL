@@ -1,4 +1,5 @@
 import { Router } from 'express'; import { z } from 'zod';
+import { createHmac } from 'node:crypto';
 import { db } from '../db.js'; import { wrap, requireAuth, audit, notify, HttpError } from '../middleware.js';
 import { cameraSignalSchema, isSessionParticipant } from '../lib/camera-signals.js';
 export const r = Router(); r.use(requireAuth);
@@ -8,7 +9,17 @@ const expire = async () => { const { error } = await db.rpc('expire_sessions'); 
 const load = async (id) => {
   z.string().uuid().parse(id); await expire();
   const data = ok(await db.from('assistance_sessions').select('*').eq('id', id).maybeSingle());
-  if (!data) throw new HttpError(404, 'Session not found'); return data;
+  if (!data) throw new HttpError(404, 'Session not found');
+  if (data.kind === 'camera' && ['requested', 'approved', 'active'].includes(data.status)) {
+    const link = ok(await db.from('family_links').select('id').eq('parent_user_id', data.admin_id)
+      .eq('child_user_id', data.user_id).eq('status', 'active').maybeSingle());
+    if (!link) {
+      await db.from('assistance_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', data.id);
+      await db.from('camera_session_signals').delete().eq('session_id', data.id);
+      throw new HttpError(403, 'The family link is no longer active');
+    }
+  }
+  return data;
 };
 // A linked parent may request a temporary camera session. The child must approve it.
 r.post('/', wrap(async (req, res) => {
@@ -109,8 +120,13 @@ r.get('/:id/ice-config', wrap(async (req, res) => {
   if (s.kind !== 'camera' || s.status !== 'active') throw new HttpError(409, 'Camera session is not active');
   const iceServers = [{ urls: ['stun:stun.l.google.com:19302'] }];
   const turnUrls = (process.env.TURN_URLS || '').split(',').map(v => v.trim()).filter(Boolean);
-  if (turnUrls.length && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL) {
-    iceServers.push({ urls: turnUrls, username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL });
+  const sharedSecret = process.env.TURN_SHARED_SECRET;
+  if (turnUrls.length && sharedSecret) {
+    // Coturn REST API credentials expire with the short camera session.
+    const expires = Math.floor(Date.now() / 1000) + 30 * 60;
+    const username = `${expires}:${s.id}:${req.user.id}`;
+    const credential = createHmac('sha1', sharedSecret).update(username).digest('base64');
+    iceServers.push({ urls: turnUrls, username, credential });
   }
   res.set('Cache-Control', 'no-store');
   res.json({ iceServers, turnConfigured: iceServers.length > 1 });
