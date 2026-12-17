@@ -89,6 +89,7 @@ object FamilyApi {
     fun sendCameraSignal(id: String, type: String, payload: JSONObject) = obj("POST", "/sessions/$id/signals",
         JSONObject().put("type", type).put("payload", payload))
     fun cameraSignals(id: String, after: String) = JSONArray(call("GET", "/sessions/$id/signals?after=" + java.net.URLEncoder.encode(after, "UTF-8")))
+    fun cameraIceConfig(id: String) = obj("GET", "/sessions/$id/ice-config")
     fun notifications() = JSONArray(call("GET", "/me/notifications"))
     fun markNotificationRead(id: String) { call("POST", "/me/notifications/$id/read") }
     fun profile() = obj("GET", "/me")
