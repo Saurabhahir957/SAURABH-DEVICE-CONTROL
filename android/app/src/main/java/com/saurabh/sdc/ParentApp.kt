@@ -444,6 +444,20 @@ private fun ParentAppsScreen(d: ParentData, act: Act, back: () -> Unit) {
                 }
             }
         }
+        val galleryPackages = (0 until installed.length()).mapNotNull { i ->
+            installed.optJSONObject(i)?.let { app ->
+                val pkg = app.optString("package")
+                val label = app.optString("label", pkg)
+                if (label.contains("gallery", true) || label.contains("photos", true) ||
+                    pkg.contains("gallery", true) || pkg.contains("photos", true)) pkg else null
+            }
+        }.toSet()
+        if (galleryPackages.isNotEmpty()) {
+            SecondaryButton("Select Gallery & Photos apps") {
+                d.blocked = d.blocked + galleryPackages
+                Banner.show("${galleryPackages.size} Gallery/Photos app(s) selected. Tap Save rules to apply.")
+            }
+        }
         SaveRulesButton(d, act)
     }
 }
