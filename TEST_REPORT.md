@@ -5,7 +5,7 @@
 - Latest completed server and web CI passed on code-bearing commit `b0bab1388d9c0de74c09c9b7b4aef18c9a71fac0` (run [50057069222](https://github.com/Saurabhahir957/SAURABH-DEVICE-CONTROL/actions/runs/50057069222)). The server suite had 22 passing Node tests on commit `53a66997b3bd43d307a79481639f9f19f7e30df2`; subsequent commits through `b0bab13` changed documentation only.
 - Web: Vite production build passed in the same CI run.
 - Android: Parent and Child debug APK builds passed on code-bearing commit `b0bab1388d9c0de74c09c9b7b4aef18c9a71fac0` (run [50057069241](https://github.com/Saurabhahir957/SAURABH-DEVICE-CONTROL/actions/runs/50057069241)). The release-publication step was skipped on the feature branch; no release was published.
-- The current PR head `8d03bee31a592310369456099d11e86f37737518` changes this report only. Its server/web and Android workflows were queued when this report was updated; check the PR Actions tab for their final results.
+- Server/web CI also passed on documentation-only commit `8d03bee31a592310369456099d11e86f37737518` (run [50059198560](https://github.com/Saurabhahir957/SAURABH-DEVICE-CONTROL/actions/runs/50059198560)). Its Android build was still running at last check. The later PR update only changed this report; it did not change application code.
 
 ## Not yet automated
 
