@@ -2,6 +2,7 @@ package com.saurabh.sdc
 
 import android.content.Context
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,7 +74,7 @@ private class SdcCameraPeer(
     private var textureHelper: SurfaceTextureHelper? = null
     private var released = false
 
-    fun start() {
+    fun start(iceConfig: JSONObject) {
         if (released) return
         if (initialized.compareAndSet(false, true)) {
             PeerConnectionFactory.initialize(
@@ -88,9 +89,29 @@ private class SdcCameraPeer(
             .setVideoDecoderFactory(decoders)
             .createPeerConnectionFactory()
 
-        val config = PeerConnection.RTCConfiguration(listOf(
-            PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
-        )).apply {
+        val servers = mutableListOf<PeerConnection.IceServer>()
+        val configured = iceConfig.optJSONArray("iceServers") ?: org.json.JSONArray()
+        for (i in 0 until configured.length()) {
+            val item = configured.optJSONObject(i) ?: continue
+            val urls = item.optJSONArray("urls")
+            if (urls != null) {
+                for (j in 0 until urls.length()) {
+                    val url = urls.optString(j)
+                    if (url.isNotBlank()) servers += PeerConnection.IceServer.builder(url)
+                        .setUsername(item.optString("username"))
+                        .setPassword(item.optString("credential"))
+                        .createIceServer()
+                }
+            } else {
+                val url = item.optString("urls")
+                if (url.isNotBlank()) servers += PeerConnection.IceServer.builder(url)
+                    .setUsername(item.optString("username"))
+                    .setPassword(item.optString("credential"))
+                    .createIceServer()
+            }
+        }
+        require(servers.isNotEmpty()) { "No WebRTC ICE servers are configured" }
+        val config = PeerConnection.RTCConfiguration(servers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         }
         peer = factory?.createPeerConnection(config, observer)
@@ -250,7 +271,8 @@ internal fun CameraSessionScreen(
 
     LaunchedEffect(sessionId, isChild) {
         try {
-            withContext(Dispatchers.IO) { controller.start() }
+            val iceConfig = withContext(Dispatchers.IO) { FamilyApi.cameraIceConfig(sessionId) }
+            withContext(Dispatchers.IO) { controller.start(iceConfig) }
             if (!isChild) controller.createOffer()
             var cursor = Instant.now().minusSeconds(45).toString()
             while (isActive) {
@@ -288,6 +310,15 @@ internal fun CameraSessionScreen(
         }
     }
 
+    val stopSession = {
+        controller.release()
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { FamilyApi.endCameraSession(sessionId) } }
+            onStop()
+        }
+    }
+    BackHandler { stopSession() }
+
     Column(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -312,13 +343,7 @@ internal fun CameraSessionScreen(
                 factory = { if (isChild) localRenderer else remoteRenderer }
             )
         }
-        Button(onClick = {
-            controller.release()
-            scope.launch {
-                runCatching { withContext(Dispatchers.IO) { FamilyApi.endCameraSession(sessionId) } }
-                onStop()
-            }
-        }, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = stopSession, modifier = Modifier.fillMaxWidth()) {
             Text("STOP CAMERA SESSION")
         }
     }
