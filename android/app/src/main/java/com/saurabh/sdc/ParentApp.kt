@@ -306,7 +306,7 @@ private fun ParentHome(d: ParentData, act: Act, go: (String) -> Unit) {
                     Text("Camera sharing", style = MaterialTheme.typography.titleMedium)
                     Text(when (session.optString("status")) {
                         "requested" -> "Waiting for your child to accept or decline."
-                        "approved" -> "Your child accepted and granted camera permission."
+                        "approved" -> "Your child accepted. The server will verify Android camera permission before starting."
                         else -> "Camera session active."
                     }, style = MaterialTheme.typography.bodySmall, color = Glass.Muted)
                     if (session.optString("status") == "approved") {
