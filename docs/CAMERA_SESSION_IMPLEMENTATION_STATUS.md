@@ -21,3 +21,11 @@
 ## Current limitation
 
 The existing /sessions API records consent and session lifecycle only. It does not provide WebRTC signalling or a video transport, so this branch does **not** yet deliver a live camera preview. Do not label the feature live or ship it as complete until the Android foreground capture flow, signalling, parent viewer, and end-to-end tests are implemented.
+
+## Location and app-blocking status
+
+- The existing guardian policy can enable or disable location reporting for a linked child.
+- The child app requests Android location permission visibly; Android permission controls remain available to the child.
+- The child guardian service reports the last known location periodically while strict mode and the parent location policy are enabled. This is periodic location reporting, not a continuous real-time tracking stream.
+- The parent app already has an installed-app list and a block-list editor. This branch adds a shortcut to select apps whose visible name or package identifies them as Gallery or Photos; the parent must still save the rules. The restriction is app-level and visible in the child app's parent-rules screen.
+- This does not inspect, copy, upload, or hide access to photos or other gallery files.
