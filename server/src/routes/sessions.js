@@ -104,7 +104,7 @@ r.get('/:id/signals', wrap(async (req, res) => {
   if (s.kind !== 'camera') throw new HttpError(409, 'Not a camera session');
   if (s.status !== 'active') {
     await db.from('camera_session_signals').delete().eq('session_id', s.id);
-    res.set('Cache-Control', 'no-store'); return res.json([]);
+    throw new HttpError(409, 'Camera session is no longer active');
   }
   const after = req.query.after ? z.string().datetime().parse(req.query.after) : new Date(Date.now() - 60_000).toISOString();
   const data = ok(await db.from('camera_session_signals').select('id,signal_type,payload,created_at')
