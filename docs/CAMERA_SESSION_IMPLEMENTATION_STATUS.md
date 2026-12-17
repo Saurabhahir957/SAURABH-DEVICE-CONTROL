@@ -2,30 +2,29 @@
 
 ## Implemented in this branch
 
-- A parent/requester can request a camera or microphone session without requiring the Android runtime permission to have been granted in advance.
-- The device owner must explicitly approve or deny the request.
-- Only the requester can start a session after approval.
-- Either participant can end an active session immediately.
-- Existing server-side expiry remains enforced: approval requests expire after five minutes and active sessions expire after thirty minutes.
+- A linked parent can request a short-lived camera session for a registered child device.
+- The child sees the incoming request and can accept or decline it. Acceptance is followed by the normal Android camera runtime-permission prompt.
+- The server permits the requester to start only after child approval and a recorded granted camera permission.
+- WebRTC offer/answer/ICE signalling is authenticated and restricted to the two participants in an active session. The API stores signalling metadata only; camera frames are not uploaded to or stored by SDC.
+- The child camera is opened only by the visible camera screen. The child sees a local preview, a sharing indicator and a Stop control. Leaving the foreground or ending the session releases the capture and ends the server session.
+- Either participant can stop the session. Approval requests expire after five minutes and active sessions after thirty minutes.
+- Requests and starts are rejected for revoked or unapproved devices.
 
-## Required before a live camera feature can be called complete
+## Remaining release requirements
 
-- Child app must show an incoming request with requester identity, purpose, requested capability, and expiry.
-- After the child taps Accept, Android must show its normal runtime camera permission prompt if needed.
-- Capture must only run while the child app is visible in the foreground, with a persistent in-app camera indicator and a prominent Stop control.
-- Leaving the foreground, rejecting, stopping, losing the session, or reaching expiry must release the camera and terminate the session.
-- Parent app must show a stream only after both owner approval and the child's local runtime permission grant.
-- Add an authenticated, short-lived WebRTC signalling channel with strict participant/session checks. Do not store or record camera media.
-- Add integration tests for owner-only approval, requester-only start, participant-only stop, expiry, and unauthorized access.
+- Apply `supabase/migrations/20261217130000_camera_session_signalling.sql` to the target Supabase project.
+- Configure `TURN_URLS` and `TURN_SHARED_SECRET` for reliable connectivity across mobile networks. STUN-only connectivity is not guaranteed through restrictive NATs/firewalls.
+- Complete the two-device test plan in `android/CAMERA_SESSION_TEST_PLAN.md` on real Android devices and networks.
+- Add live Supabase integration tests for owner-only approval, requester-only start, participant-only stop, expiry, family unlinking, revoked-device handling and unauthorized signalling.
+- Verify the foreground lifecycle and camera release behavior across Android versions and manufacturer battery-management settings.
 
-## Current limitation
+## Explicit limitations
 
-The existing /sessions API records consent and session lifecycle only. It does not provide WebRTC signalling or a video transport, so this branch does **not** yet deliver a live camera preview. Do not label the feature live or ship it as complete until the Android foreground capture flow, signalling, parent viewer, and end-to-end tests are implemented.
+- Camera sharing is foreground-only and depends on the child keeping the SDC camera screen visible. No background camera service, microphone capture, camera recording or media upload is implemented.
+- A successful Android debug build does not prove live WebRTC connectivity or production readiness.
+- The generic browser consent-link feature is separate. Its `camera_live` and `microphone_live` labels do not activate those sensors.
 
 ## Location and app-blocking status
 
-- The existing guardian policy can enable or disable location reporting for a linked child.
-- The child app requests Android location permission visibly; Android permission controls remain available to the child.
-- The child guardian service reports the last known location periodically while strict mode and the parent location policy are enabled. This is periodic location reporting, not a continuous real-time tracking stream.
-- The parent app already has an installed-app list and a block-list editor. This branch adds a shortcut to select apps whose visible name or package identifies them as Gallery or Photos; the parent must still save the rules. The restriction is app-level and visible in the child app's parent-rules screen.
-- This does not inspect, copy, upload, or hide access to photos or other gallery files.
+- Guardian location reporting is periodic and requires strict mode, the parent's location policy and the child's Android location permissions.
+- App blocking is app-level and visible in the child app's parent-rules screen. It does not inspect, copy or upload gallery files.
