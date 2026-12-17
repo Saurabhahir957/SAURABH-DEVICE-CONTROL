@@ -202,15 +202,16 @@ internal fun ParentConsole(startRoute: String = "home", onLogout: () -> Unit) {
     var route by rememberSaveable(startRoute) { mutableStateOf(startRoute) }
     LaunchedEffect(Unit) { try { data.loadLinks() } catch (e: Exception) { data.loaded = true; Banner.show(e.message ?: "Could not load your family. Check your connection.") } }
     LaunchedEffect(data.selected) {
+        var tick = 0
         while (data.selected.isNotBlank()) {
-            delay(3_000)
+            delay(3_000); tick++
             runCatching {
                 data.cameraSessions = onIo { FamilyApi.cameraSessions() }
                 val active = data.cameraSession?.takeIf { it.optString("status") == "active" }
                 if (active != null && route != "camera") route = "camera"
                 if (active == null && route == "camera") route = "home"
             }
-            if (System.currentTimeMillis() % 10L == 0L) runCatching { data.loadOverview() }
+            if (tick % 10 == 0) runCatching { data.loadOverview() }
         }
     }
     BackHandler(enabled = route != "home") { route = "home" }
