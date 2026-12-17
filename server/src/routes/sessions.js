@@ -24,8 +24,9 @@ const load = async (id) => {
 // A linked parent may request a temporary camera session. The child must approve it.
 r.post('/', wrap(async (req, res) => {
   const b = z.object({ device_id: z.string().uuid(), kind: z.literal('camera') }).parse(req.body);
-  const d = ok(await db.from('devices').select('id,user_id,name').eq('id', b.device_id).is('revoked_at', null).maybeSingle());
+  const d = ok(await db.from('devices').select('id,user_id,name,approved').eq('id', b.device_id).is('revoked_at', null).maybeSingle());
   if (!d) throw new HttpError(404, 'Device not found');
+  if (!d.approved) throw new HttpError(403, 'Device is pending owner approval');
   const link = ok(await db.from('family_links').select('id')
     .eq('parent_user_id', req.user.id).eq('child_user_id', d.user_id).eq('status', 'active').maybeSingle());
   if (!link) throw new HttpError(404, 'Active family link not found');
@@ -62,6 +63,8 @@ r.post('/:id/start', wrap(async (req, res) => {
   const s = await load(req.params.id);
   if (req.user.id !== s.admin_id) throw new HttpError(403, 'Only the requester can start an approved session');
   if (s.status !== 'approved') throw new HttpError(409, 'Session requires device-owner approval first');
+  const device = ok(await db.from('devices').select('approved').eq('id', s.device_id).eq('user_id', s.user_id).is('revoked_at', null).maybeSingle());
+  if (!device || !device.approved) throw new HttpError(403, 'Device is revoked or pending owner approval');
   if (s.kind === 'camera') {
     const permission = ok(await db.from('device_permissions').select('status')
       .eq('device_id', s.device_id).eq('permission', 'camera').maybeSingle());
