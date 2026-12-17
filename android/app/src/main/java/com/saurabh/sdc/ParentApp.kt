@@ -290,7 +290,7 @@ private fun ParentHome(d: ParentData, act: Act, go: (String) -> Unit) {
                 QuickAction("Locate", Icons.Rounded.LocationOn, Glass.Good, Modifier.weight(1f)) { go("location") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction("Camera request", Icons.Rounded.Videocam, Glass.Bad, Modifier.weight(1f), d.device != null) {
+                QuickAction("Camera request", SdcIcons.Eye, Glass.Bad, Modifier.weight(1f), d.device != null) {
                     act {
                         val deviceId = d.device?.optString("id").orEmpty()
                         require(deviceId.isNotBlank()) { "Register your child's phone first." }
