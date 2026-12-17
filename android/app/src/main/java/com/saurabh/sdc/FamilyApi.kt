@@ -78,6 +78,17 @@ object FamilyApi {
         JSONObject().put("device_id", deviceId).put("for_date", date).put("minutes", minutes).apply { if (reason.isNotBlank()) put("reason", reason.take(140)) })
     fun reportTamper(deviceId: String?, event: String, details: String = "") { call("POST", "/guardian/tamper",
         JSONObject().put("event", event).apply { if (deviceId != null) put("device_id", deviceId); if (details.isNotBlank()) put("details", details.take(200)) }) }
+    // ---- Explicitly approved, foreground-only camera sessions ----
+    fun cameraSessions() = JSONArray(call("GET", "/sessions"))
+    fun requestCameraSession(deviceId: String) = obj("POST", "/sessions", JSONObject().put("device_id", deviceId).put("kind", "camera"))
+    fun decideCameraSession(id: String, approve: Boolean) = obj("POST", "/sessions/$id/approve", JSONObject().put("approve", approve))
+    fun startCameraSession(id: String) = obj("POST", "/sessions/$id/start")
+    fun endCameraSession(id: String) = obj("POST", "/sessions/$id/end")
+    fun setCameraPermission(deviceId: String, granted: Boolean) = obj("PUT", "/devices/$deviceId/permissions",
+        JSONObject().put("permission", "camera").put("status", if (granted) "granted" else "denied"))
+    fun sendCameraSignal(id: String, type: String, payload: JSONObject) = obj("POST", "/sessions/$id/signals",
+        JSONObject().put("type", type).put("payload", payload))
+    fun cameraSignals(id: String, after: String) = JSONArray(call("GET", "/sessions/$id/signals?after=" + java.net.URLEncoder.encode(after, "UTF-8")))
     fun notifications() = JSONArray(call("GET", "/me/notifications"))
     fun markNotificationRead(id: String) { call("POST", "/me/notifications/$id/read") }
     fun profile() = obj("GET", "/me")
