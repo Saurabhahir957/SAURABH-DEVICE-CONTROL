@@ -28,7 +28,7 @@ app.use(cors({
   maxAge: 600
 }));
 app.use(express.json({ limit: '100kb' }));
-app.use(rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.use(rateLimit({ windowMs: 60_000, limit: 180, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'sdc-consent-api' }));
 // Sign-in endpoints get a tighter per-IP limit to slow down password guessing.
 app.use('/auth', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false }), auth);
