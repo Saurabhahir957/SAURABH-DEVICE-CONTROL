@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { db } from '../db.js';
 import { wrap, requireAuth, audit, notify, HttpError } from '../middleware.js';
@@ -9,6 +10,33 @@ import { mergePolicies, cleanApps, PACKAGE_RE, TIME_RE, NEVER_BLOCK, toHHMM } fr
 // messages, keystrokes, screen contents, camera or microphone.
 export const r = Router();
 r.use(requireAuth);
+
+// Authenticated-account quota prevents rotating IPs from bypassing guardian limits.
+const guardianUserLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 90,
+  keyGenerator: (req) => req.user.id,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many guardian requests for this account. Try again later.' }
+});
+const guardianReportLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 30,
+  keyGenerator: (req) => req.user.id,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many guardian reports for this account. Try again later.' }
+});
+const guardianTamperLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 12,
+  keyGenerator: (req) => req.user.id,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many guardian protection reports. Try again later.' }
+});
+r.use(guardianUserLimit);
 
 const DAY = 86400_000;
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -162,7 +190,7 @@ const reportSchema = z.object({
   }).optional()
 });
 
-r.post('/report', wrap(async (req, res) => {
+r.post('/report', guardianReportLimit, wrap(async (req, res) => {
   const body = reportSchema.parse(req.body);
   checkDate(body.report_date);
   await childDevice(req.user.id, body.device_id);
@@ -206,7 +234,7 @@ r.post('/time-requests', wrap(async (req, res) => {
   res.status(201).json(saved);
 }));
 
-r.post('/tamper', wrap(async (req, res) => {
+r.post('/tamper', guardianTamperLimit, wrap(async (req, res) => {
   const body = z.object({ device_id: z.string().uuid().optional(), event: z.string().trim().min(1).max(60), details: z.string().max(200).optional() }).parse(req.body);
   if (body.device_id) await childDevice(req.user.id, body.device_id);
   const links = await activeChildLinks(req.user.id);
