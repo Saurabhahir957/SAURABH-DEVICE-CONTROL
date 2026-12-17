@@ -73,6 +73,8 @@ private class SdcCameraPeer(
     private var localTrack: VideoTrack? = null
     private var textureHelper: SurfaceTextureHelper? = null
     private var released = false
+    private var remoteDescriptionSet = false
+    private val pendingCandidates = mutableListOf<IceCandidate>()
 
     fun start(iceConfig: JSONObject) {
         if (released) return
@@ -187,6 +189,9 @@ private class SdcCameraPeer(
                 val descType = if (type == "offer") SessionDescription.Type.OFFER else SessionDescription.Type.ANSWER
                 p.setRemoteDescription(object : SdpObserver {
                     override fun onSetSuccess() {
+                        remoteDescriptionSet = true
+                        pendingCandidates.toList().forEach { p.addIceCandidate(it) }
+                        pendingCandidates.clear()
                         if (type == "offer") p.createAnswer(object : SdpObserver {
                             override fun onCreateSuccess(description: SessionDescription?) {
                                 description ?: return
@@ -206,7 +211,8 @@ private class SdcCameraPeer(
             "candidate" -> {
                 val mid = payload.optString("sdpMid").takeIf { it != "null" }
                 val index = payload.optInt("sdpMLineIndex", 0)
-                p.addIceCandidate(IceCandidate(mid, index, payload.optString("candidate")))
+                val candidate = IceCandidate(mid, index, payload.optString("candidate"))
+                if (remoteDescriptionSet) p.addIceCandidate(candidate) else pendingCandidates += candidate
             }
         }
     }
@@ -222,6 +228,7 @@ private class SdcCameraPeer(
         runCatching { videoSource?.dispose() }
         runCatching { textureHelper?.dispose() }
         runCatching { factory?.dispose() }
+        pendingCandidates.clear()
         capturer = null; peer = null; localTrack = null; videoSource = null; textureHelper = null; factory = null
     }
 
@@ -275,17 +282,23 @@ internal fun CameraSessionScreen(
             withContext(Dispatchers.IO) { controller.start(iceConfig) }
             if (!isChild) controller.createOffer()
             var cursor = Instant.now().minusSeconds(45).toString()
+            val seen = mutableSetOf<String>()
             while (isActive) {
                 val signals = withContext(Dispatchers.IO) { FamilyApi.cameraSignals(sessionId, cursor) }
                 for (i in 0 until signals.length()) {
                     val signal = signals.optJSONObject(i) ?: continue
-                    cursor = signal.optString("created_at").takeIf { it.isNotBlank() } ?: cursor
+                    val signalId = signal.optString("id")
+                    if (signalId.isNotBlank() && !seen.add(signalId)) continue
+                    val createdAt = signal.optString("created_at")
+                    if (createdAt.isNotBlank() && createdAt > cursor) cursor = createdAt
                     controller.acceptSignal(signal.optString("signal_type"), signal.optJSONObject("payload") ?: JSONObject())
                 }
                 delay(900)
             }
         } catch (e: Exception) {
+            controller.release()
             Banner.show(e.message ?: "Camera connection ended.")
+            runCatching { withContext(Dispatchers.IO) { FamilyApi.endCameraSession(sessionId) } }
             onStop()
         }
     }
