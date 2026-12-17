@@ -13,8 +13,9 @@ const load = async (id) => {
 r.post('/', requireAdmin, wrap(async (req, res) => {
   const b = z.object({ device_id: z.string().uuid(), kind: z.enum(['camera', 'microphone']) }).parse(req.body);
   const d = ok(await db.from('devices').select('id,user_id,name').eq('id', b.device_id).is('revoked_at', null).maybeSingle()); if (!d) throw new HttpError(404, 'Device not found');
-  const p = ok(await db.from('device_permissions').select('status').eq('device_id', d.id).eq('permission', b.kind).maybeSingle());
-  if (p?.status !== 'granted') throw new HttpError(409, `${b.kind} permission is not granted on the device`);
+  // Do not require a pre-granted device permission here. The device owner must
+  // approve this request first, then grant the Android runtime permission in
+  // the visible child app before any capture can begin.
   const open = ok(await db.from('assistance_sessions').select('id').eq('device_id', d.id).in('status', ['requested', 'approved', 'active']).limit(1));
   if (open?.length) throw new HttpError(409, 'This device already has an open session');
   const data = ok(await db.from('assistance_sessions').insert({ device_id: d.id, user_id: d.user_id, admin_id: req.user.id, kind: b.kind, expires_at: new Date(Date.now() + APPROVAL_WINDOW_MS).toISOString() }).select().single());
@@ -41,8 +42,8 @@ r.post('/:id/approve', wrap(async (req, res) => {
 }));
 r.post('/:id/start', wrap(async (req, res) => {
   const s = await load(req.params.id);
-  if (![s.user_id, s.admin_id].includes(req.user.id)) throw new HttpError(403, 'Not a participant');
-  if (s.status !== 'approved') throw new HttpError(409, 'Session requires user approval first');
+  if (req.user.id !== s.admin_id) throw new HttpError(403, 'Only the requester can start an approved session');
+  if (s.status !== 'approved') throw new HttpError(409, 'Session requires device-owner approval first');
   const now = new Date();
   const data = ok(await db.from('assistance_sessions').update({ status: 'active', started_at: now.toISOString(), expires_at: new Date(now.getTime() + MAX_SESSION_MS).toISOString() })
     .eq('id', s.id).eq('status', 'approved').select().maybeSingle());
