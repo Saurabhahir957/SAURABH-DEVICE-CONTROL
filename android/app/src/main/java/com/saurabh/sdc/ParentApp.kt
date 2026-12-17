@@ -854,7 +854,7 @@ private fun ParentAccountScreen(act: Act, back: () -> Unit, onLogout: () -> Unit
             }
             Hairline()
             NavRow("Privacy promise", "Messages, photos, calls and typing are never collected", SdcIcons.Eye, Glass.Teal) {
-                Banner.show("SDC never reads messages, typing, photos or calls, and never uses the camera or microphone.")
+                Banner.show("SDC never reads messages, typing, photos or calls. Camera sharing only runs after your child accepts, grants Android permission and keeps the app open.")
             }
         }
         SecondaryButton("Sign out") { onLogout() }
