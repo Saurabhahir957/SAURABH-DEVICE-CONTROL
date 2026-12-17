@@ -196,7 +196,6 @@ internal fun ChildConsole(startRoute: String = "home", onLogout: () -> Unit) {
             data.checkPermissions(context)
             runCatching { data.cameraSessions = onIo { FamilyApi.cameraSessions() } }
             if (data.activeCameraSession != null && route != "camera") route = "camera"
-            else if (data.pendingCameraSession != null && route == "home") route = "cameraRequest"
             else if (route == "camera" && data.activeCameraSession == null) route = "home"
             if (tick % 10 == 0) runCatching { data.refresh(context) }
         }
@@ -331,6 +330,9 @@ private fun ChildHome(d: ChildData, act: Act, go: (String) -> Unit, scan: () -> 
         SectionTitle("My phone")
         val p = d.policy
         TileGrid(listOfNotNull(
+            d.pendingCameraSession?.let {
+                Tile("Camera request", "Review and choose whether to share", Icons.Rounded.Videocam, Glass.Warn) { go("cameraRequest") }
+            },
             Tile("Parent rules", if (!d.strict) "Strict mode is off" else (p.dailyLimitMinutes?.let { Fmt.minutes(it) + " a day" } ?: "No daily limit") + " · ${p.blocked.size} blocked",
                 SdcIcons.Shield, Glass.Cyan) { go("rules") },
             Tile("Setup checklist", "${d.stepsDone} of ${d.steps.size} done", Icons.Rounded.CheckCircle, if (d.stepsDone == d.steps.size) Glass.Good else Glass.Warn,
