@@ -118,7 +118,7 @@ All guardian routes require a signed-in account. Parent routes additionally veri
 | POST | `/guardian/time-requests` | Child requests additional screen time. |
 | POST | `/guardian/tamper` | Child app reports a protection-state change. |
 
-Guardian API limits include an overall 90-request-per-15-minute limit per IP at the app mount, plus an authenticated-account limit and stricter report/tamper limits in the guardian router. These are rate limits, not a promise of unlimited request capacity.
+Rate limits are layered: the global API limit is 180 requests per minute per IP; authentication is limited to 20 requests per 15 minutes; family and consent routes have their own 30- and 20-request per-15-minute limits. Guardian requests have a 90-request per-15-minute IP limit at the mount and a separate 90-request per-15-minute authenticated-account limit. Guardian reports are limited to 30 per account per 15 minutes and tamper reports to 12 per account per 15 minutes. Layered limits may both apply.
 
 ## Consent links and owner-install authentication
 
