@@ -155,6 +155,6 @@ All `/admin/*` routes require a valid Supabase Bearer token and an `admin_roles`
 
 ## Rate limits and deployment notes
 
-The API applies a global limit, with additional limits for authentication, family, guardian, and consent routes. Exact values are configured in `server/src/app.js` and `server/src/routes/guardian.js`; route-level limits may stack.
+Rate limits are layered: the global API limit is 180 requests per minute per IP; authentication is limited to 20 requests per 15 minutes; family and consent routes have their own 30- and 20-request per-15-minute limits. Guardian requests have a 90-request per-15-minute IP limit at the mount and a separate 90-request per-15-minute authenticated-account limit. Guardian reports are limited to 30 per account per 15 minutes and tamper reports to 12 per account per 15 minutes. Layered limits may both apply.
 
 Required environment variables and Supabase migrations are documented in `server/.env.example`, the migration directory, and the deployment guides. Never expose the Supabase service-role key or owner-install/enrollment secrets to the web client.
