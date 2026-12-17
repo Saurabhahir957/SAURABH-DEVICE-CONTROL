@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -331,7 +332,7 @@ private fun ChildHome(d: ChildData, act: Act, go: (String) -> Unit, scan: () -> 
         val p = d.policy
         TileGrid(listOfNotNull(
             d.pendingCameraSession?.let {
-                Tile("Camera request", "Review and choose whether to share", Icons.Rounded.Videocam, Glass.Warn) { go("cameraRequest") }
+                Tile("Camera request", "Review and choose whether to share", SdcIcons.Eye, Glass.Warn) { go("cameraRequest") }
             },
             Tile("Parent rules", if (!d.strict) "Strict mode is off" else (p.dailyLimitMinutes?.let { Fmt.minutes(it) + " a day" } ?: "No daily limit") + " · ${p.blocked.size} blocked",
                 SdcIcons.Shield, Glass.Cyan) { go("rules") },
