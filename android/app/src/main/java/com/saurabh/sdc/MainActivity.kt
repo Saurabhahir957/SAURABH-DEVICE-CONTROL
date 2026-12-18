@@ -58,7 +58,7 @@ private fun OwnerSetupScreen() {
         Spacer(Modifier.height(36.dp))
         Text("SAURABH DEVICE CONTROL", style = MaterialTheme.typography.headlineSmall)
         Text("Secure owner setup", style = MaterialTheme.typography.titleLarge)
-        Text("This app is the owner console. Recipients review temporary links and can explicitly share one location fix or manually selected files. Camera and microphone streaming are not available in this release.")
+        Text("This app is the owner console. Recipients review temporary links and can explicitly share one location fix or manually selected files. Camera sharing is available only after the recipient explicitly accepts, grants Android camera permission and keeps the app visible. Microphone streaming is not available.")
         OutlinedTextField(value = label, onValueChange = { label = it.take(60) }, label = { Text("Owner phone label") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = setupCode, onValueChange = { setupCode = it }, label = { Text("One-time server setup code") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         if (error.isNotBlank()) Text(error, color = Color(0xFFFF6B78))
@@ -113,7 +113,7 @@ private fun OwnerDashboard() {
                 Text("Ask only for what is necessary", style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Checkbox(location, { location = it }); Text("One-time location") }
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Checkbox(media, { media = it }); Text("Files selected by recipient") }
-                Text("Live camera and microphone sessions are not enabled yet. They cannot be requested from this release.", color = Color(0xFFFFC978))
+                Text("Camera sharing requires explicit child approval and Android permission. Microphone streaming is not available.", color = Color(0xFFFFC978))
                 Text("Maximum session duration: $duration minutes")
                 Slider(value = duration.toFloat(), onValueChange = { duration = it.toInt().coerceIn(1, 30) }, valueRange = 1f..30f, steps = 28)
                 Button(

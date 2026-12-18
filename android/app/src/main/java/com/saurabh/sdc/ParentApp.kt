@@ -86,6 +86,7 @@ internal class ParentData {
     var overview by mutableStateOf<JSONObject?>(null)
     var loaded by mutableStateOf(false)
     var invite by mutableStateOf<JSONObject?>(null)
+    var cameraSessions by mutableStateOf(JSONArray())
 
     // Rules being edited; saved together.
     var strict by mutableStateOf(false)
@@ -108,6 +109,12 @@ internal class ParentData {
     val usage: JSONArray get() = overview?.optJSONArray("usage") ?: JSONArray()
     val today: JSONObject? get() = usage.optJSONObject(0)?.takeIf { it.optString("report_date") == Guardian.today() } ?: usage.optJSONObject(0)
     val device: JSONObject? get() = devices.optJSONObject(0)
+    val cameraSession: JSONObject? get() {
+        val id = device?.optString("id").orEmpty()
+        if (id.isBlank()) return null
+        return (0 until cameraSessions.length()).mapNotNull { cameraSessions.optJSONObject(it) }
+            .firstOrNull { it.optString("device_id") == id && it.optString("status") in listOf("requested", "approved", "active") }
+    }
     val requests: JSONArray get() = overview?.optJSONArray("time_requests") ?: JSONArray()
     val tamper: JSONArray get() = overview?.optJSONArray("tamper_events") ?: JSONArray()
     val commands: JSONArray get() = overview?.optJSONArray("commands") ?: JSONArray()
@@ -138,6 +145,7 @@ internal class ParentData {
         consents = result.optJSONArray("screen_time_consents") ?: JSONArray()
         reports = runCatching { onIo { FamilyApi.screenTime(id) } }.getOrDefault(JSONArray())
         checkins = runCatching { onIo { FamilyApi.checkins(id) } }.getOrDefault(JSONArray())
+        cameraSessions = runCatching { onIo { FamilyApi.cameraSessions() } }.getOrDefault(cameraSessions)
         loadOverview()
     }
 
@@ -194,9 +202,16 @@ internal fun ParentConsole(startRoute: String = "home", onLogout: () -> Unit) {
     var route by rememberSaveable(startRoute) { mutableStateOf(startRoute) }
     LaunchedEffect(Unit) { try { data.loadLinks() } catch (e: Exception) { data.loaded = true; Banner.show(e.message ?: "Could not load your family. Check your connection.") } }
     LaunchedEffect(data.selected) {
+        var tick = 0
         while (data.selected.isNotBlank()) {
-            delay(30_000)
-            runCatching { data.loadOverview() }
+            delay(3_000); tick++
+            runCatching {
+                data.cameraSessions = onIo { FamilyApi.cameraSessions() }
+                val active = data.cameraSession?.takeIf { it.optString("status") == "active" }
+                if (active != null && route != "camera") route = "camera"
+                if (active == null && route == "camera") route = "home"
+            }
+            if (tick % 10 == 0) runCatching { data.loadOverview() }
         }
     }
     BackHandler(enabled = route != "home") { route = "home" }
@@ -218,6 +233,7 @@ internal fun ParentConsole(startRoute: String = "home", onLogout: () -> Unit) {
             "notifications" -> ParentNotificationsScreen(data, act, back)
             "invite" -> ParentInviteScreen(data, act, back)
             "family" -> ParentFamilyScreen(data, act, back, go)
+            "camera" -> data.cameraSession?.let { session -> CameraSessionScreen(session.optString("id"), false) { route = "home" } } ?: NoChild(back, "Camera session")
             "account" -> ParentAccountScreen(act, back, onLogout)
             else -> ParentHome(data, act, go)
         }
@@ -272,6 +288,37 @@ private fun ParentHome(d: ParentData, act: Act, go: (String) -> Unit) {
                 QuickAction("Ring", SdcIcons.Ring, Glass.Violet, Modifier.weight(1f), d.savedStrict) { act { Banner.show(d.command("ring", "Ring")) } }
                 QuickAction("Sync", Icons.Rounded.Refresh, Glass.Teal, Modifier.weight(1f), d.savedStrict) { act { Banner.show(d.command("sync_now", "Sync")) } }
                 QuickAction("Locate", Icons.Rounded.LocationOn, Glass.Good, Modifier.weight(1f)) { go("location") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAction("Camera request", SdcIcons.Eye, Glass.Bad, Modifier.weight(1f), d.device != null) {
+                    act {
+                        val deviceId = d.device?.optString("id").orEmpty()
+                        require(deviceId.isNotBlank()) { "Register your child's phone first." }
+                        onIo { FamilyApi.requestCameraSession(deviceId) }
+                        d.cameraSessions = onIo { FamilyApi.cameraSessions() }
+                        Banner.show("Camera request sent. Your child must accept it on their phone.")
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+            }
+            d.cameraSession?.let { session ->
+                GlassCard(strong = true, tint = Glass.Bad) {
+                    Text("Camera sharing", style = MaterialTheme.typography.titleMedium)
+                    Text(when (session.optString("status")) {
+                        "requested" -> "Waiting for your child to accept or decline."
+                        "approved" -> "Your child accepted. The server will verify Android camera permission before starting."
+                        else -> "Camera session active."
+                    }, style = MaterialTheme.typography.bodySmall, color = Glass.Muted)
+                    if (session.optString("status") == "approved") {
+                        PrimaryButton("Start live camera") {
+                            act {
+                                onIo { FamilyApi.startCameraSession(session.optString("id")) }
+                                d.cameraSessions = onIo { FamilyApi.cameraSessions() }
+                                go("camera")
+                            }
+                        }
+                    }
+                }
             }
             if (d.overview != null && !d.savedStrict) Text("Turn on strict mode in Rules & limits to lock, ring or sync the phone.", style = MaterialTheme.typography.bodySmall, color = Glass.Faint)
 
@@ -442,6 +489,20 @@ private fun ParentAppsScreen(d: ParentData, act: Act, back: () -> Unit) {
                             colors = CheckboxDefaults.colors(checkedColor = Glass.Bad, uncheckedColor = Glass.Muted, checkmarkColor = Color.White))
                     }
                 }
+            }
+        }
+        val galleryPackages = (0 until installed.length()).mapNotNull { i ->
+            installed.optJSONObject(i)?.let { app ->
+                val pkg = app.optString("package")
+                val label = app.optString("label", pkg)
+                if (label.contains("gallery", true) || label.contains("photos", true) ||
+                    pkg.contains("gallery", true) || pkg.contains("photos", true)) pkg else null
+            }
+        }.toSet()
+        if (galleryPackages.isNotEmpty()) {
+            SecondaryButton("Select Gallery & Photos apps") {
+                d.blocked = d.blocked + galleryPackages
+                Banner.show("${galleryPackages.size} Gallery/Photos app(s) selected. Tap Save rules to apply.")
             }
         }
         SaveRulesButton(d, act)
@@ -793,7 +854,7 @@ private fun ParentAccountScreen(act: Act, back: () -> Unit, onLogout: () -> Unit
             }
             Hairline()
             NavRow("Privacy promise", "Messages, photos, calls and typing are never collected", SdcIcons.Eye, Glass.Teal) {
-                Banner.show("SDC never reads messages, typing, photos or calls, and never uses the camera or microphone.")
+                Banner.show("SDC never reads messages, typing, photos or calls. Camera sharing only runs after your child accepts, grants Android permission and keeps the app open.")
             }
         }
         SecondaryButton("Sign out") { onLogout() }

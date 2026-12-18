@@ -28,6 +28,7 @@ jobs:
           git -C source fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_REF"
           git -C source checkout -q FETCH_HEAD
 
+      # Both flavors compile the shared foreground-only WebRTC camera implementation.
       - name: Build Parent and Child APKs
         run: |
           set -euo pipefail
