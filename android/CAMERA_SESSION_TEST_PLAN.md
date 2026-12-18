@@ -1,5 +1,11 @@
 # Camera session verification checklist
 
+## Build and install
+- Build both APK variants from the same feature-branch commit using the repository's Android APK Build workflow.
+- On a branch push, the workflow publishes a prerelease containing `SDC-Parent-debug.apk` and `SDC-Child-debug.apk`. Pull-request builds compile both APKs but do not publish a release.
+- Install the Parent APK on the parent device and the Child APK on the child's device. Do not swap the variants.
+- These are debug builds for testing, not production-signed releases.
+
 ## Prerequisites
 - Apply the camera signalling migration in Supabase.
 - Deploy the updated API.
